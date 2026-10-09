@@ -1,0 +1,23 @@
+# secrets
+*.key
+.env
+.env.*
+local.properties
+# build
+build/
+.gradle/
+*.apk
+*.aab
+# caches / logs
+__pycache__/
+*.log
+.venv/
+eval/cache/
+eval/results/raw/
+# binaries
+*.png
+*.jpg
+*.webp
+*.onnx
+*.zip
+*.bak.*
