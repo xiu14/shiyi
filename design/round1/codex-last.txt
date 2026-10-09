@@ -1,0 +1,8 @@
+已完成第 1 轮风格探索，`BRIEF.md` 未改动。
+
+- [A-paper.png](/root/workspace/memory-assistant/design/round1/A-paper.png) — 纸本
+- [B-calm.png](/root/workspace/memory-assistant/design/round1/B-calm.png) — 静谧
+- [C-night.png](/root/workspace/memory-assistant/design/round1/C-night.png) — 夜色
+- [NOTES.md](/root/workspace/memory-assistant/design/round1/NOTES.md)
+
+三张图片均为 1080×2340 PNG，使用内置图像生成模式完成。提示词分别围绕暖米白私人手账、冷灰深青极简界面、深墨蓝暖金夜间界面构建，并包含简报要求的全部首页内容。

@@ -1,0 +1,12 @@
+已完成第 2 轮全部交付，5 张界面均为 1080×2340 RGB PNG，并通过文案、配色与布局检查：
+
+- [01-chat-light.png](/root/workspace/memory-assistant/design/round2/01-chat-light.png)
+- [02-chat-dark.png](/root/workspace/memory-assistant/design/round2/02-chat-dark.png)
+- [03-memory-light.png](/root/workspace/memory-assistant/design/round2/03-memory-light.png)
+- [04-schedule-light.png](/root/workspace/memory-assistant/design/round2/04-schedule-light.png)
+- [05-settings-light.png](/root/workspace/memory-assistant/design/round2/05-settings-light.png)
+- [NOTES.md](/root/workspace/memory-assistant/design/round2/NOTES.md)
+
+采用确定性排版生成，确保中文内容、颜色 Hex、尺寸及文件名准确；未改动 `BRIEF.md`、首轮设计稿或其他项目文件。
+
+请重点检查对话页的信息密度和设置页的紧凑程度是否符合下一轮开发预期。
