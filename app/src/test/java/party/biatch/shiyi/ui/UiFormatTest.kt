@@ -74,4 +74,17 @@ class UiFormatTest {
         assertEquals("余额不足或额度已用完：Sorry, your account balance is insufficient", friendlyError(quota))
         assertEquals("余额不足或额度已用完，请充值。", friendlyError(party.biatch.shiyi.domain.ProviderException("", party.biatch.shiyi.domain.ProviderException.Kind.QUOTA)))
     }
+
+    @Test fun nextYearDatesShowYear() {
+        val now = java.time.ZonedDateTime.parse("2026-10-11T04:13:00+08:00[Asia/Shanghai]")
+        val next = java.time.ZonedDateTime.parse("2027-08-19T00:00:00+08:00[Asia/Shanghai]").toInstant().toEpochMilli()
+        val item = RememberedItem(1, "用户朋友杜梦姣的生日是农历七月十八。", MemoryCategory.RELATION, eventStartAt = next,
+            eventLunar = "农历七月十八", eventRepeat = EventRepeat.LUNAR_YEARLY, eventAllDay = true)
+        assertEquals("每年 · 农历七月十八（2027年8月19日 周四）", eventWhen(item, now))
+        val thisYear = item.copy(eventStartAt = java.time.ZonedDateTime.parse("2026-11-21T00:00:00+08:00[Asia/Shanghai]").toInstant().toEpochMilli(), eventLunar = "农历十月十三")
+        assertEquals("每年 · 农历十月十三（11月21日 周六）", eventWhen(thisYear, now))
+        val remind = java.time.ZonedDateTime.parse("2027-08-18T20:00:00+08:00[Asia/Shanghai]").toInstant().toEpochMilli()
+        assertEquals("2027年8月18日 20:00", reminderText(remind, now.zone, null, 2026))
+        assertEquals("8月18日 20:00", reminderText(remind, now.zone, null, 2027))
+    }
 }

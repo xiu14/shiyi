@@ -185,8 +185,8 @@ private fun RememberedCard(item: RememberedItem, current: Memory?, undone: Boole
                 Text((current?.content ?: item.content) + (item.eventLocation?.takeIf { it.isNotBlank() }?.let { " · $it" } ?: ""), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
                 item.eventStartAt?.let { timestamp ->
                     val date = localDate(timestamp, state.now.zone)
-                    val reminders = item.remindAt.joinToString("、") { reminderText(it, state.now.zone, date) }
-                    MutedText(eventWhen(item, state.now.zone) + if (reminders.isNotBlank()) " · $reminders 提醒" else "")
+                    val reminders = item.remindAt.joinToString("、") { reminderText(it, state.now.zone, date, state.now.year) }
+                    MutedText(eventWhen(item, state.now) + if (reminders.isNotBlank()) " · $reminders 提醒" else "")
                 }
             }
         }

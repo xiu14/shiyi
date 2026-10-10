@@ -45,9 +45,12 @@ fun groupMemories(memories: List<Memory>, now: ZonedDateTime): List<MemoryGroup>
     return listOf(MemoryGroup("置顶", pinned), MemoryGroup("本周", week), MemoryGroup("更早", earlier)).filter { it.memories.isNotEmpty() }
 }
 fun timeText(millis: Long, zone: ZoneId): String = Instant.ofEpochMilli(millis).atZone(zone).toLocalTime().toString().take(5)
-fun reminderText(millis: Long, zone: ZoneId, eventDay: LocalDate? = null): String =
-    if (eventDay != null && localDate(millis, zone) == eventDay) "当天 ${timeText(millis, zone)}"
-    else "${monthDay(localDate(millis, zone))} ${timeText(millis, zone)}"
+fun reminderText(millis: Long, zone: ZoneId, eventDay: LocalDate? = null, currentYear: Int? = null): String {
+    val date = localDate(millis, zone)
+    if (eventDay != null && date == eventDay) return "当天 ${timeText(millis, zone)}"
+    val year = if (currentYear != null && date.year != currentYear) "${date.year}年" else ""
+    return "$year${monthDay(date)} ${timeText(millis, zone)}"
+}
 fun maskKey(key: String?): String = if (key.isNullOrBlank()) "" else "sk-••••${key.takeLast(4)}"
 fun stageLabel(stage: EngineStage?): String = when (stage) {
     EngineStage.ANALYZING -> "正在理解…"; EngineStage.RECALLING -> "正在回忆…"
@@ -66,11 +69,13 @@ fun friendlyError(error: Throwable): String = (error as? ProviderException)?.mes
 }
 
 /** 「已记下」卡片的时间说明：农历日期带上换算出的公历，每年重复标出来。 */
-fun eventWhen(item: RememberedItem, zone: ZoneId): String {
+fun eventWhen(item: RememberedItem, now: ZonedDateTime): String {
+    val zone = now.zone
     val start = item.eventStartAt ?: return ""
     val date = localDate(start, zone)
     val clock = if (item.eventAllDay) "" else " ${timeText(start, zone)}"
-    val solar = "${monthDay(date)} ${weekday(date)}$clock"
+    val year = if (date.year != now.year) "${date.year}年" else ""
+    val solar = "$year${monthDay(date)} ${weekday(date)}$clock"
     val text = item.eventLunar?.let { "$it（$solar）" } ?: solar
     return if (item.eventRepeat != EventRepeat.NONE) "每年 · $text" else text
 }

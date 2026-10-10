@@ -57,6 +57,8 @@ fun ScheduleScreen(state: UiState, actions: UiActions = UiActions()) {
             val date = localDate(event.startAt, zone)
             Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min).clickable { editing = event }) {
                 Column(Modifier.width(84.dp).padding(top = 4.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    // 每年重复的日程今年已过时显示的是明年，不在今年的都标出年份
+                    if (date.year != state.now.year) MutedText("${date.year}年", small = true)
                     Text(monthDay(date), fontFamily = BrandSerif, fontWeight = FontWeight.SemiBold, fontSize = 17.sp, maxLines = 1, softWrap = false)
                     MutedText(weekday(date), small = true)
                 }
@@ -69,7 +71,7 @@ fun ScheduleScreen(state: UiState, actions: UiActions = UiActions()) {
                     eventRepeatLabel(event)?.let { Text(it, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.secondary) }
                     event.location?.takeIf { it.isNotBlank() }?.let { MutedText(it) }
                     if (event.remindMuted) MutedText("不提醒")
-                    else if (event.remindAt.isNotEmpty()) MutedText("提醒：" + event.remindAt.joinToString("、") { reminderText(it, zone, date) })
+                    else if (event.remindAt.isNotEmpty()) MutedText("提醒：" + event.remindAt.joinToString("、") { reminderText(it, zone, date, state.now.year) })
                     HorizontalDivider(Modifier.padding(top = 16.dp), thickness = 0.5.dp)
                 }
             }

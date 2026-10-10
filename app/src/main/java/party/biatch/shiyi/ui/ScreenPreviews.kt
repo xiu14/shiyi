@@ -41,6 +41,9 @@ internal val PreviewState = UiState(
         MemoryEvent(3, 10, "飞东京 · 5天", null, stamp(11, 8), "Asia/Shanghai", true, listOf(stamp(11, 7, 20)), EventStatus.UPCOMING),
         MemoryEvent(4, 11, "妈妈生日", null, stamp(10, 30, 0), "Asia/Shanghai", true, listOf(stamp(10, 29, 20)), EventStatus.UPCOMING,
             EventRepeat.LUNAR_YEARLY, 9, 21, false),
+        // 今年的农历七月十八（8 月 30 日）已过，顺延到 2027-08-19
+        MemoryEvent(5, 12, "杜梦姣生日", null, ZonedDateTime.of(2027, 8, 19, 0, 0, 0, 0, PreviewNow.zone).toInstant().toEpochMilli(), "Asia/Shanghai", true,
+            listOf(ZonedDateTime.of(2027, 8, 18, 20, 0, 0, 0, PreviewNow.zone).toInstant().toEpochMilli()), EventStatus.UPCOMING, EventRepeat.LUNAR_YEARLY, 7, 18, false),
     ),
 )
 @Preview(name = "对话 · 浅色", widthDp = 360, heightDp = 780)
