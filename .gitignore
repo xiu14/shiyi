@@ -27,3 +27,6 @@ eval/results/raw/
 
 # 截图测试输出
 design/screenshots/
+
+# 发布用的 APK 副本
+build-out/
