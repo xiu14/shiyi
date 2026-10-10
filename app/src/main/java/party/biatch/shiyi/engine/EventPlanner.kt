@@ -130,6 +130,7 @@ internal object EventPlanner {
 /** 提醒时刻：前一天（单独设置的时刻，否则默认）与当天提前 1 小时，只保留未来的。 */
 object ReminderPlan {
     fun times(event: MemoryEvent, settings: AppSettings, now: ZonedDateTime): List<Long> {
+        if (event.remindMuted) return emptyList()
         val start = Instant.ofEpochMilli(event.startAt).atZone(ZoneId.of(event.zoneId))
         return buildList {
             if (settings.remindDayBefore) {

@@ -460,4 +460,14 @@ class DefaultChatEngineTest {
         assertFalse(messages.assistant().meta.noRecord)
         assertEquals("这条回答没有标注出处，请核对", messages.assistant().meta.error)
     }
+
+    @Test fun birthdayFiledUnderRelationStillGetsItsDateInAnswer() = runTest {
+        val memory = memories.seed("用户妈妈的生日是农历九月廿一。", MemoryCategory.RELATION)
+        memories.addEvent(MemoryEvent(0, memory.id, "妈妈生日", null,
+            java.time.ZonedDateTime.parse("2026-10-30T00:00:00+08:00[Asia/Shanghai]").toInstant().toEpochMilli(), now.zone.id,
+            true, emptyList(), EventStatus.UPCOMING, EventRepeat.LUNAR_YEARLY, 9, 21, false))
+        engine().handle("我妈生日还有几天？").toList()
+        val prompt = chat.streamRequests.single().messages.last().content
+        assertTrue(prompt, prompt.contains("${memory.content}（人际，记录于 1月1日）（事件时间：农历九月廿一，每年，下一次 10月30日 周五 全天）"))
+    }
 }

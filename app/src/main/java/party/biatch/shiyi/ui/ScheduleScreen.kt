@@ -68,34 +68,42 @@ fun ScheduleScreen(state: UiState, actions: UiActions = UiActions()) {
                     Text((if (event.allDay) "全天" else timeText(event.startAt, zone)) + "  ${event.title}", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
                     eventRepeatLabel(event)?.let { Text(it, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.secondary) }
                     event.location?.takeIf { it.isNotBlank() }?.let { MutedText(it) }
-                    if (event.remindAt.isNotEmpty()) MutedText("提醒：" + event.remindAt.joinToString("、") { reminderText(it, zone, date) })
+                    if (event.remindMuted) MutedText("不提醒")
+                    else if (event.remindAt.isNotEmpty()) MutedText("提醒：" + event.remindAt.joinToString("、") { reminderText(it, zone, date) })
                     HorizontalDivider(Modifier.padding(top = 16.dp), thickness = 0.5.dp)
                 }
             }
         }
     }
-    editing?.let { event -> RemindTimeDialog(event, state.settings.remindDayBeforeAt, onDismiss = { editing = null }) { at ->
-        actions.setEventRemind(event.id, at); editing = null
+    editing?.let { event -> RemindTimeDialog(event, state.settings.remindDayBeforeAt, onDismiss = { editing = null }) { at, muted ->
+        actions.setEventRemind(event.id, at, muted); editing = null
     } }
 }
 
-/** 单独设置某个日程「前一天提醒」的时刻，或恢复跟随默认。 */
+private enum class RemindChoice { DEFAULT, CUSTOM, MUTED }
+
+/** 单独设置某个日程的提醒：跟随默认、单独设置前一天的时刻，或不提醒。 */
 @Composable
-private fun RemindTimeDialog(event: MemoryEvent, defaultAt: String, onDismiss: () -> Unit, onSave: (String?) -> Unit) {
-    var custom by remember { mutableStateOf(event.remindDayBeforeAt != null) }
+private fun RemindTimeDialog(event: MemoryEvent, defaultAt: String, onDismiss: () -> Unit, onSave: (String?, Boolean) -> Unit) {
+    var choice by remember { mutableStateOf(when {
+        event.remindMuted -> RemindChoice.MUTED
+        event.remindDayBeforeAt != null -> RemindChoice.CUSTOM
+        else -> RemindChoice.DEFAULT
+    }) }
     var time by remember { mutableStateOf(event.remindDayBeforeAt ?: defaultAt) }
-    val valid = !custom || time.matches(Regex("([01][0-9]|2[0-3]):[0-5][0-9]"))
+    val valid = choice != RemindChoice.CUSTOM || time.matches(Regex("([01][0-9]|2[0-3]):[0-5][0-9]"))
     AlertDialog(onDismissRequest = onDismiss, title = { Text(event.title) }, text = {
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            MutedText("前一天提醒的时间")
-            Row(Modifier.fillMaxWidth().clickable { custom = false }, verticalAlignment = Alignment.CenterVertically) {
-                RadioButton(!custom, onClick = { custom = false }); Text("跟随默认（$defaultAt）")
+            MutedText("提醒")
+            listOf(RemindChoice.DEFAULT to "前一天 $defaultAt（默认）", RemindChoice.CUSTOM to "前一天，单独设置时间", RemindChoice.MUTED to "不提醒，只记下").forEach { (option, label) ->
+                Row(Modifier.fillMaxWidth().clickable { choice = option }, verticalAlignment = Alignment.CenterVertically) {
+                    RadioButton(choice == option, onClick = { choice = option }); Text(label)
+                }
             }
-            Row(Modifier.fillMaxWidth().clickable { custom = true }, verticalAlignment = Alignment.CenterVertically) {
-                RadioButton(custom, onClick = { custom = true }); Text("单独设置")
-            }
-            if (custom) OutlinedTextField(time, { time = it }, label = { Text("HH:mm") }, singleLine = true, isError = !valid)
+            if (choice == RemindChoice.CUSTOM) OutlinedTextField(time, { time = it }, label = { Text("HH:mm") }, singleLine = true, isError = !valid)
         }
-    }, confirmButton = { TextButton(onClick = { onSave(if (custom) time else null) }, enabled = valid) { Text("保存") } },
+    }, confirmButton = { TextButton(onClick = {
+        onSave(if (choice == RemindChoice.CUSTOM) time else null, choice == RemindChoice.MUTED)
+    }, enabled = valid) { Text("保存") } },
         dismissButton = { TextButton(onClick = onDismiss) { Text("取消") } })
 }

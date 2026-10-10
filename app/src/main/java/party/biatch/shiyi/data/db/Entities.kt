@@ -61,17 +61,19 @@ data class EventEntity(
     @ColumnInfo(defaultValue = "0") val lunarLeap: Boolean = false,
     val remindDayBeforeAt: String? = null,
     val repeatMonthDay: String? = null,
+    // 版本 3 新增
+    @ColumnInfo(defaultValue = "0") val remindMuted: Boolean = false,
 ) {
     fun toDomain() = MemoryEvent(id, memoryId, title, location, startAt, zoneId, allDay,
         if (remindAtCsv.isEmpty()) emptyList() else remindAtCsv.split(',').map(String::toLong),
         EventStatus.valueOf(status),
         EventRepeat.entries.firstOrNull { it.name == repeatRule } ?: EventRepeat.NONE,
-        lunarMonth, lunarDay, lunarLeap, remindDayBeforeAt, repeatMonthDay)
+        lunarMonth, lunarDay, lunarLeap, remindDayBeforeAt, repeatMonthDay, remindMuted)
 
     companion object {
         fun from(event: MemoryEvent) = EventEntity(event.id, event.memoryId, event.title,
             event.location, event.startAt, event.zoneId, event.allDay,
             event.remindAt.joinToString(","), event.status.name, event.repeat.name,
-            event.lunarMonth, event.lunarDay, event.lunarLeap, event.remindDayBeforeAt, event.repeatMonthDay)
+            event.lunarMonth, event.lunarDay, event.lunarLeap, event.remindDayBeforeAt, event.repeatMonthDay, event.remindMuted)
     }
 }

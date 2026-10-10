@@ -16,5 +16,12 @@ internal object Migrations {
         }
     }
 
-    val ALL = arrayOf(MIGRATION_1_2)
+    /** 0.3.1：单个日程可以设成不提醒。 */
+    val MIGRATION_2_3 = object : Migration(2, 3) {
+        override fun migrate(db: SupportSQLiteDatabase) {
+            db.execSQL("ALTER TABLE events ADD COLUMN remindMuted INTEGER NOT NULL DEFAULT 0")
+        }
+    }
+
+    val ALL = arrayOf(MIGRATION_1_2, MIGRATION_2_3)
 }

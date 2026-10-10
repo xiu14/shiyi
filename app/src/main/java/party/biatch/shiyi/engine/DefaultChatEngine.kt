@@ -107,8 +107,8 @@ class DefaultChatEngine(
                 content = NO_RECORD
                 state.meta = state.meta.copy(noRecord = true)
             } else {
-                val eventMemoryIds = selected.filter { it.memory.category == MemoryCategory.EVENT }
-                    .map { it.memory.id }.toSet()
+                // 带日程的记忆不一定归在「事件」：生日归「人际」，同样要把日期带给模型
+                val eventMemoryIds = selected.map { it.memory.id }.toSet()
                 // 现有契约没有按记忆 id 查询事件的方法，按全时间范围读取后过滤，保留过去事件的时间。
                 val recalledEvents = if (eventMemoryIds.isNotEmpty()) {
                     memories.eventsBetween(Long.MIN_VALUE, Long.MAX_VALUE).filter { it.memoryId in eventMemoryIds }

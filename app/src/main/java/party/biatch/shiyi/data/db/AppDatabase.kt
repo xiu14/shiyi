@@ -9,7 +9,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
 @Database(entities = [MessageEntity::class, MemoryEntity::class, VectorEntity::class,
-    EventEntity::class], version = 2, exportSchema = true)
+    EventEntity::class], version = 3, exportSchema = true)
 abstract class AppDatabase : RoomDatabase() {
     abstract fun memoryDao(): MemoryDao
     abstract fun vectorDao(): VectorDao

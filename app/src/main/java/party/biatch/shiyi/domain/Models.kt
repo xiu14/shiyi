@@ -61,6 +61,8 @@ data class MemoryEvent(
     val remindDayBeforeAt: String? = null,
     /** 公历每年重复的原始月日（MonthDay 格式 --02-29）：平年顺延到 2-28 后，闰年仍回到 2-29。 */
     val repeatMonthDay: String? = null,
+    /** 这个日程只记下、不提醒。 */
+    val remindMuted: Boolean = false,
 )
 
 /** 检索命中：记忆 + 重排分数（没有重排时为向量相似度）。 */

@@ -57,9 +57,9 @@ class BackupCodecTest {
 
     @Test fun version2KeepsLunarYearlyFieldsAndVersion1StillImports() {
         val lunar = data.copy(events = listOf(BackupEvent(11, 8, "妈妈生日", null, 999, "Asia/Shanghai", true,
-            emptyList(), EventStatus.UPCOMING, EventRepeat.LUNAR_YEARLY, 8, 15, false, "09:30")))
+            emptyList(), EventStatus.UPCOMING, EventRepeat.LUNAR_YEARLY, 8, 15, false, "09:30", remindMuted = true)))
         val encoded = codec.encode(lunar)
-        assertEquals(2, Json.parseToJsonElement(encoded).jsonObject.getValue("version").jsonPrimitive.int)
+        assertEquals(3, Json.parseToJsonElement(encoded).jsonObject.getValue("version").jsonPrimitive.int)
         assertEquals(lunar, codec.decode(encoded))
         // 0.2.0 导出的版本 1 备份：事件没有新字段，按默认值读入
         val v1 = """{"format":"shiyi-backup","version":1,"exportedAt":1,"memories":[{"id":8,"content":"喝茶","category":"PREFERENCE",
@@ -70,5 +70,6 @@ class BackupCodecTest {
         assertEquals(EventRepeat.NONE, event.repeat)
         assertNull(event.lunarMonth)
         assertNull(event.remindDayBeforeAt)
+        assertFalse(event.remindMuted)
     }
 }

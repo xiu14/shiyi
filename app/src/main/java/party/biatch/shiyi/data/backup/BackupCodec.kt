@@ -22,6 +22,8 @@ data class BackupEvent(
     val lunarMonth: Int? = null, val lunarDay: Int? = null, val lunarLeap: Boolean = false,
     val remindDayBeforeAt: String? = null,
     val repeatMonthDay: String? = null,
+    // 版本 3 新增
+    val remindMuted: Boolean = false,
 )
 
 @Serializable
@@ -42,8 +44,8 @@ data class BackupData(
 
 class BackupCodec {
     companion object {
-        /** 2：事件加入每年重复、农历日期与单独的提醒时刻（0.3.0）。 */
-        const val VERSION = 2
+        /** 2：事件加入每年重复、农历日期与单独的提醒时刻（0.3.0）；3：事件可设为不提醒（0.3.1）。 */
+        const val VERSION = 3
         private val SUPPORTED = 1..VERSION
     }
 

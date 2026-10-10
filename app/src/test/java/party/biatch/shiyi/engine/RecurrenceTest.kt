@@ -109,4 +109,14 @@ class RecurrenceTest {
         // 关掉前一天提醒后单独时刻也不提醒
         assertEquals(listOf(epoch("2026-10-17T14:00:00+08:00")), ReminderPlan.times(custom, AppSettings(remindDayBefore = false), now))
     }
+
+    @Test fun mutedEventHasNoReminders() {
+        val event = EventPlanner.plan(EventInput("牙医复诊", null, "2026-10-17T15:00", false, null), "", now, AppSettings()).event!!
+        assertTrue(ReminderPlan.times(event.copy(remindMuted = true), AppSettings(), now).isEmpty())
+        // 每年重复的日程不提醒时，顺延后也不提醒
+        val birthday = EventPlanner.plan(lunarBirthday, "", now, AppSettings()).event!!.copy(remindMuted = true)
+        val next = EventSchedule.rollForward(birthday, AppSettings(), ZonedDateTime.parse("2027-09-16T08:00:00+08:00[Asia/Shanghai]"))!!
+        assertTrue(next.remindAt.isEmpty())
+        assertTrue(next.remindMuted)
+    }
 }

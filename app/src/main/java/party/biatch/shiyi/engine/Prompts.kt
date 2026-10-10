@@ -30,8 +30,8 @@ internal object Prompts {
             与候选记忆描述同一事实且有变化时用 update 和候选 target_id；相同且没变化的事实不要重复新增。
             用户说「忘掉/删除…」用 delete 和候选 target_id。update/delete 的 target_id 必须来自候选记忆。
             相对日期按当前时间与时区换算成绝对日期，start 使用 ISO 日期时间，全天事件可用 ISO 日期。星期由实际日期确定，保留用户明确给出的星期以供校验。
-            EVENT 表示事件。非事件省略 event；add 不需要 target_id。没有写入时 operations 是空数组。
-            生日、纪念日、忌日等每年都有的日子也是 EVENT，event.repeat 用 "yearly"，没说具体时刻就 all_day 为 true；一次性事件 repeat 用 "none"。
+            EVENT 表示一次性的安排。有具体日期的记忆都要带 event（非事件省略 event）；add 不需要 target_id。没有写入时 operations 是空数组。
+            生日、纪念日、忌日等每年都有的日子按内容归类（家人朋友的生日、纪念日用 RELATION，用户自己的生日用 PROFILE），同时带 event，event.repeat 用 "yearly"，没说具体时刻就 all_day 为 true；一次性事件 repeat 用 "none"。
             用户说农历、阴历、旧历日期时，event 用 {"calendar":"lunar","lunar_month":8,"lunar_day":15,"lunar_leap":false}，闰月 lunar_leap 为 true，有时刻再加 "time":"15:00"，一次性事件可加 "lunar_year"（该农历年正月初一所在的公历年）；不要自己把农历换算成公历，start 留空字符串，公历日期由程序查表算出。
             content 里农历日期照用户原话写农历，例如「用户妈妈的生日是农历八月十五。」，不要写换算出的公历日期。
             search_query 改写为独立的检索问题，不改变用户所问的人物、关系与时间。

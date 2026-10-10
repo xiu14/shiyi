@@ -65,8 +65,8 @@ data class UiActions(
     val jumpTo: (Long) -> Unit = {},
     val scrolled: () -> Unit = {},
     val clearChat: () -> Unit = {},
-    /** 单独设置某个日程「前一天提醒」的时刻；null 表示跟随默认。 */
-    val setEventRemind: (Long, String?) -> Unit = { _, _ -> },
+    /** 单独设置某个日程的提醒：前一天的时刻（null 跟随默认），或整条不提醒。 */
+    val setEventRemind: (Long, String?, Boolean) -> Unit = { _, _, _ -> },
     val requestNotifications: () -> Unit = {},
     val testNotification: () -> Unit = {},
     val openAppSettings: () -> Unit = {},
@@ -161,10 +161,10 @@ class ShiyiViewModel(private val deps: UiDeps, private val workDispatcher: Corou
         messageLimit.value = PAGE
         mutable.update { it.copy(notice = "对话记录已清空，记忆不受影响") }
     }
-    fun setEventRemind(id: Long, at: String?) = operation {
+    fun setEventRemind(id: Long, at: String?, muted: Boolean) = operation {
         val event = deps.memories.getEvent(id) ?: error("Event missing")
-        // 提醒时刻由提醒同步按新设置重算并登记闹钟
-        deps.memories.updateEvent(event.copy(remindDayBeforeAt = at))
+        // 提醒时刻由提醒同步按新设置重算并登记（或取消）闹钟
+        deps.memories.updateEvent(event.copy(remindDayBeforeAt = if (muted) event.remindDayBeforeAt else at, remindMuted = muted))
     }
     fun undo(id: Long) = operation { deps.engine.undo(id) }
     fun pin(memory: Memory) = operation { deps.memories.setPinned(memory.id, !memory.pinned) }
