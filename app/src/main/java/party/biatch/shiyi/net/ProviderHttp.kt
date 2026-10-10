@@ -40,7 +40,7 @@ internal class HttpFailure(val status: Int, val detail: String) : Exception() {
     fun asProviderException(): ProviderException {
         val (kind, message) = when (status) {
             401, 403 -> ProviderException.Kind.AUTH to "认证失败，请检查 API 密钥"
-            402 -> ProviderException.Kind.AUTH to "余额不足或额度已用完"
+            402 -> ProviderException.Kind.QUOTA to "余额不足或额度已用完"
             429 -> ProviderException.Kind.RATE_LIMIT to "请求过于频繁，请稍后重试"
             in 500..599 -> ProviderException.Kind.SERVER to "服务端暂时不可用，请稍后重试"
             else -> ProviderException.Kind.BAD_RESPONSE to "服务请求失败（HTTP $status）"

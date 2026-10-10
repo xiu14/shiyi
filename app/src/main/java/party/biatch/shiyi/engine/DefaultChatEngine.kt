@@ -241,6 +241,7 @@ class DefaultChatEngine(
     private fun providerReason(error: ProviderException): String = when (error.kind) {
         ProviderException.Kind.NETWORK -> "网络连接失败，请稍后重试"
         ProviderException.Kind.AUTH -> "服务认证失败，请检查密钥"
+        ProviderException.Kind.QUOTA -> "服务余额不足或额度已用完，请充值或换一个模型"
         ProviderException.Kind.RATE_LIMIT -> "请求过于频繁，请稍后重试"
         ProviderException.Kind.SERVER -> "服务暂时不可用，请稍后重试"
         ProviderException.Kind.BAD_RESPONSE -> "服务返回的数据无法识别，请重试"

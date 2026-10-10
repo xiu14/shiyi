@@ -68,4 +68,10 @@ class UiFormatTest {
         assertEquals("", maskKey(null))
         assertEquals("sk-••••abcd", maskKey("sk-very-secret-abcd"))
     }
+
+    @Test fun providerErrorsShowServerReasonInsteadOfGenericKeyMessage() {
+        val quota = party.biatch.shiyi.domain.ProviderException("余额不足或额度已用完：Sorry, your account balance is insufficient", party.biatch.shiyi.domain.ProviderException.Kind.QUOTA)
+        assertEquals("余额不足或额度已用完：Sorry, your account balance is insufficient", friendlyError(quota))
+        assertEquals("余额不足或额度已用完，请充值。", friendlyError(party.biatch.shiyi.domain.ProviderException("", party.biatch.shiyi.domain.ProviderException.Kind.QUOTA)))
+    }
 }

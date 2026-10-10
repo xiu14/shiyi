@@ -53,8 +53,10 @@ fun stageLabel(stage: EngineStage?): String = when (stage) {
     EngineStage.ANALYZING -> "正在理解…"; EngineStage.RECALLING -> "正在回忆…"
     EngineStage.ANSWERING -> "正在回答…"; EngineStage.SAVING -> "正在记下…"; null -> ""
 }
-fun friendlyError(error: Throwable): String = when ((error as? ProviderException)?.kind) {
+/** 服务端错误优先显示网络层给出的中文说明（含服务端原因，已隐去 Key），否则按类别给通用文案。 */
+fun friendlyError(error: Throwable): String = (error as? ProviderException)?.message?.takeIf { it.isNotBlank() } ?: when ((error as? ProviderException)?.kind) {
     ProviderException.Kind.AUTH -> "密钥无效，请检查 Key。"
+    ProviderException.Kind.QUOTA -> "余额不足或额度已用完，请充值。"
     ProviderException.Kind.NETWORK -> "连接失败，请检查网络和服务地址。"
     ProviderException.Kind.RATE_LIMIT -> "请求过于频繁，请稍后再试。"
     ProviderException.Kind.SERVER -> "服务暂时不可用，请稍后再试。"

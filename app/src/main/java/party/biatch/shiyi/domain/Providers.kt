@@ -58,5 +58,6 @@ class ProviderException(
     val kind: Kind,
     cause: Throwable? = null,
 ) : Exception(message, cause) {
-    enum class Kind { NETWORK, AUTH, RATE_LIMIT, SERVER, BAD_RESPONSE, NOT_CONFIGURED }
+    /** QUOTA：余额不足或额度用完（HTTP 402），和 Key 无效（AUTH）分开提示。 */
+    enum class Kind { NETWORK, AUTH, QUOTA, RATE_LIMIT, SERVER, BAD_RESPONSE, NOT_CONFIGURED }
 }

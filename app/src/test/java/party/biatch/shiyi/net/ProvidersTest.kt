@@ -203,10 +203,10 @@ class ProvidersTest {
         }
     }
 
-    @Test fun maps402ToAuthWithoutRetryAndRedactsKey() = runBlocking<Unit> {
+    @Test fun maps402ToQuotaWithoutRetryAndRedactsKey() = runBlocking<Unit> {
         server.enqueue(MockResponse().setResponseCode(402)
             .setBody("{\"error\":{\"message\":\"Insufficient Balance $key\"}}"))
-        val error = expectKind(ProviderException.Kind.AUTH) { chat().complete(chatRequest) }
+        val error = expectKind(ProviderException.Kind.QUOTA) { chat().complete(chatRequest) }
         assertEquals("余额不足或额度已用完：Insufficient Balance [已隐藏]", error.message)
         assertFalse(error.message!!.contains(key))
         assertEquals(1, server.requestCount)
