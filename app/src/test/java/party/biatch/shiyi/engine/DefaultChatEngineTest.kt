@@ -1,0 +1,434 @@
+package party.biatch.shiyi.engine
+
+import java.time.ZonedDateTime
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.toList
+import kotlinx.coroutines.test.runTest
+import org.junit.Assert.*
+import org.junit.Test
+import party.biatch.shiyi.domain.*
+
+class DefaultChatEngineTest {
+    private val messages = InMemoryMessageStore()
+    private val memories = InMemoryMemoryStore()
+    private val chat = FakeChatProvider()
+    private val embedding = FakeEmbedding()
+    private val rerank = FakeRerank()
+    private val settings = FakeSettings()
+    private val reminders = FakeReminders()
+    private val now = ZonedDateTime.parse("2026-10-10T19:30:00+08:00[Asia/Shanghai]")
+    private fun engine(provider: ChatProvider = chat) = DefaultChatEngine(
+        messages, memories, provider, { embedding }, { rerank }, settings, TimeSource { now }, reminders,
+    )
+    private fun error(kind: ProviderException.Kind = ProviderException.Kind.NETWORK) = ProviderException("测试失败", kind)
+
+    @Test fun lowRerankScoreRejectsWithoutStreamingAndPersistsModel() = runTest {
+        memories.seed()
+        rerank.hits = listOf(RerankHit(0, 0.019))
+        val events = engine().handle("我能喝酒吗？").toList()
+        assertTrue(chat.streamRequests.isEmpty())
+        assertEquals(1, chat.completeRequests.size)
+        val assistant = messages.assistant()
+        assertEquals("我没有关于这个的记录。要现在告诉我吗？", assistant.content)
+        assertTrue(assistant.meta.noRecord)
+        assertEquals("测试模型", assistant.meta.model)
+        assertEquals(EngineEvent.UserSaved(1), events.first())
+        assertEquals(EngineEvent.Done(assistant.id), events.last())
+        assertEquals(listOf(EngineStage.ANALYZING, EngineStage.SAVING, EngineStage.RECALLING), events.filterIsInstance<EngineEvent.Stage>().map { it.stage })
+    }
+
+    @Test fun emptyRecallRejectsWithoutCallingRerankOrStream() = runTest {
+        engine().handle("我喜欢什么？").toList()
+        assertTrue(rerank.calls.isEmpty())
+        assertTrue(chat.streamRequests.isEmpty())
+        assertTrue(messages.assistant().meta.noRecord)
+    }
+
+    @Test fun thresholdEqualityStreamsAndPersistsValidatedCitations() = runTest {
+        val memory = memories.seed()
+        rerank.hits = listOf(RerankHit(0, settings.current().rejectThreshold))
+        chat.chunks = listOf("用户", "对青霉素过敏[1,9]。")
+        val events = engine().handle("我过敏吗？").toList()
+        val assistant = messages.assistant()
+        assertEquals("用户对青霉素过敏[1]。", assistant.content)
+        assertEquals(memory.id, assistant.meta.citations.single().memoryId)
+        assertFalse(assistant.meta.noRecord)
+        assertEquals(chat.chunks, events.filterIsInstance<EngineEvent.AnswerDelta>().map { it.text })
+        assertTrue(events.filterIsInstance<EngineEvent.AnswerDelta>().all { it.assistantMessageId == assistant.id })
+        assertEquals(0.2, chat.streamRequests.single().temperature, 0.0)
+        assertTrue(chat.streamRequests.single().messages.last().content.contains("弱相关"))
+    }
+
+    @Test fun ranksFiltersAndNumbersAtMostFiveMemories() = runTest {
+        repeat(8) { memories.seed("用户的第${it + 1}条事实。") }
+        rerank.hits = listOf(RerankHit(0, 0.001), RerankHit(7, 0.7), RerankHit(6, 0.6),
+            RerankHit(5, 0.5), RerankHit(4, 0.4), RerankHit(3, 0.3), RerankHit(2, 0.2), RerankHit(1, 0.1))
+        chat.chunks = listOf("事实[1][5][6]。")
+        engine().handle("问题").toList()
+        val prompt = chat.streamRequests.single().messages.last().content
+        assertTrue(prompt.contains("[1]（相关）用户的第8条事实。"))
+        assertTrue(prompt.contains("[5]（弱相关）用户的第4条事实。"))
+        assertFalse(prompt.contains("第3条事实"))
+        assertEquals("事实[1][5]。", messages.assistant().content)
+        assertEquals(listOf(8L, 4L), messages.assistant().meta.citations.map { it.memoryId })
+        assertEquals(listOf(8, 20), memories.vectorSearches.map { it.second })
+    }
+
+    @Test fun malformedAnalysisFallsBackToAskWithoutWriting() = runTest {
+        memories.seed()
+        chat.analysis = "坏 JSON"
+        engine().handle("原文").toList()
+        assertEquals(listOf("原文", "原文"), embedding.queries)
+        assertTrue(embedding.documents.isEmpty())
+        assertEquals(1, memories.rows.size)
+        assertEquals(1, chat.streamRequests.size)
+    }
+
+    @Test fun analysisPromptContainsComputedTimeRecentSixAndCandidates() = runTest {
+        repeat(9) { messages.add(Role.USER, "历史消息${it + 1}") }
+        val memory = memories.seed()
+        chat.analysis = """{"intent":"chat","reply":"你好。"}"""
+        engine().handle("新消息").toList()
+        val request = chat.completeRequests.single()
+        assertTrue(request.jsonMode)
+        assertEquals(0.0, request.temperature, 0.0)
+        assertTrue(request.messages.first().content.contains("2026-10-10 19:30 周六（Asia/Shanghai）"))
+        val prompt = request.messages.last().content
+        assertFalse(prompt.contains("历史消息3"))
+        assertTrue(prompt.contains("历史消息4"))
+        assertTrue(prompt.contains("历史消息9"))
+        assertTrue(prompt.contains("#${memory.id} 用户对青霉素过敏。（健康，记录于 1月1日）"))
+        assertTrue(prompt.endsWith("新消息"))
+        assertEquals("你好。", messages.assistant().content)
+        assertTrue(chat.streamRequests.isEmpty())
+    }
+
+    @Test fun updateSupersedesAndUndoRestoresOldMemoryIdempotently() = runTest {
+        val old = memories.seed("用户喜欢咖啡。", MemoryCategory.PREFERENCE)
+        chat.analysis = """{"intent":"remember","operations":[{"op":"update","target_id":${old.id},"content":"用户现在喜欢茶。","category":"PREFERENCE"}],"reply":"已更新。"}"""
+        val engine = engine()
+        engine.handle("现在喜欢茶").toList()
+        val assistant = messages.assistant()
+        val item = assistant.meta.remembered.single()
+        assertEquals(listOf(old.id to item.memoryId), memories.superseded)
+        assertFalse(memories.rows.getValue(old.id).active)
+        assertEquals(old.id, item.replacedMemoryId)
+        assertEquals(1L, memories.rows.getValue(item.memoryId).sourceMessageId)
+        assertEquals(embedding.modelId, memories.vectors.getValue(item.memoryId).first)
+        engine.undo(assistant.id)
+        engine.undo(assistant.id)
+        assertEquals(listOf(item.memoryId), memories.hardDeleted)
+        assertEquals(listOf(old.id), memories.restored)
+        assertTrue(memories.rows.getValue(old.id).active)
+        assertNull(memories.rows.getValue(old.id).supersededBy)
+        assertTrue(messages.assistant().meta.undone)
+        assertEquals("已更新。", messages.assistant().content)
+    }
+
+    @Test fun ignoresUnknownTargetsAndDeletesOnlyCandidateWithoutEmbeddingDocuments() = runTest {
+        val old = memories.seed()
+        val other = memories.seed("用户喜欢茶。")
+        memories.vectorResults = listOf(RetrievedMemory(old, 0.9))
+        chat.analysis = """{"intent":"remember","operations":[{"op":"update","target_id":${other.id},"content":"用户喜欢咖啡。"},{"op":"delete","target_id":999},{"op":"delete","target_id":${old.id}}],"reply":"已删除。"}"""
+        engine().handle("删除过敏的记录").toList()
+        assertFalse(memories.rows.getValue(old.id).active)
+        assertTrue(memories.rows.getValue(other.id).active)
+        assertTrue(memories.superseded.isEmpty())
+        assertTrue(embedding.documents.isEmpty())
+        assertTrue(messages.assistant().meta.remembered.isEmpty())
+    }
+
+    @Test fun rememberEventSchedulesAndPersistsWarningAndUndoCancels() = runTest {
+        chat.analysis = """{"intent":"remember","operations":[{"op":"add","content":"用户10月17日15点去徐汇复诊。","category":"EVENT","event":{"title":"牙医复诊","location":"徐汇","start":"2026-10-17T15:00","all_day":false,"weekday":"周五"}}],"reply":"已记下。"}"""
+        val engine = engine()
+        engine.handle("周五看牙医").toList()
+        val item = messages.assistant().meta.remembered.single()
+        val scheduled = reminders.scheduled.single()
+        assertEquals("10月17日是周六，不是周五，请确认", item.warning)
+        assertEquals(item.memoryId, scheduled.memoryId)
+        assertEquals(item.eventId, scheduled.id)
+        assertEquals(item.eventStartAt, scheduled.startAt)
+        assertEquals("徐汇", item.eventLocation)
+        assertEquals(2, item.remindAt.size)
+        assertEquals(item.remindAt, scheduled.remindAt)
+        engine.undo(messages.assistant().id)
+        engine.undo(messages.assistant().id)
+        assertEquals(listOf(item.eventId), reminders.cancelled)
+        assertTrue(memories.events.isEmpty())
+        assertTrue(memories.rows.isEmpty())
+    }
+
+    @Test fun bothSavesThenRecallsNewMemory() = runTest {
+        chat.analysis = """{"intent":"both","search_query":"用户能否喝酒","operations":[{"op":"add","content":"用户正在吃抗生素。","category":"HEALTH"}]}"""
+        engine().handle("我在吃抗生素，我能喝酒吗？").toList()
+        assertEquals(listOf("我在吃抗生素，我能喝酒吗？", "用户能否喝酒"), embedding.queries)
+        assertEquals("用户正在吃抗生素。", rerank.calls.single().second.single())
+        assertEquals(messages.assistant().meta.remembered.single().memoryId, messages.assistant().meta.citations.single().memoryId)
+    }
+
+    @Test fun vectorFailureUsesKeywordForBothAnalysisAndRecall() = runTest {
+        val memory = memories.seed()
+        embedding.queryError = error()
+        engine().handle("我过敏吗？").toList()
+        assertEquals(listOf(8, 20), memories.keywordSearches.map { it.second })
+        assertTrue(memories.vectorSearches.isEmpty())
+        assertEquals("检索服务不可用，结果可能不完整", messages.assistant().meta.error)
+        assertEquals(memory.id, messages.assistant().meta.citations.single().memoryId)
+        assertFalse(messages.assistant().content.contains("检索服务不可用"))
+    }
+
+    @Test fun rerankFailureUsesVectorScoresAndShowsErrorOnlyInMeta() = runTest {
+        memories.seed()
+        rerank.error = error()
+        engine().handle("问题").toList()
+        assertEquals(1, chat.streamRequests.size)
+        assertEquals("重排服务不可用，已使用检索结果", messages.assistant().meta.error)
+        assertEquals("用户的记录[1]。", messages.assistant().content)
+    }
+
+    @Test fun rerankFailureStillRejectsLowVectorScore() = runTest {
+        val memory = memories.seed()
+        memories.vectorResults = listOf(RetrievedMemory(memory, 0.01))
+        rerank.error = error()
+        engine().handle("问题").toList()
+        assertTrue(chat.streamRequests.isEmpty())
+        assertTrue(messages.assistant().meta.noRecord)
+    }
+
+    @Test fun vectorAndRerankFailureStillUsesKeywordResults() = runTest {
+        memories.seed()
+        embedding.queryError = error()
+        rerank.error = error()
+        engine().handle("问题").toList()
+        assertEquals(1, chat.streamRequests.size)
+        assertEquals("检索服务不可用，结果可能不完整", messages.assistant().meta.error)
+    }
+
+    @Test fun scheduleQuestionsProvideEventsEvenWhenVectorRecallIsEmpty() = runTest {
+        val memory = memories.seed("用户10月17日15点牙医复诊。", MemoryCategory.EVENT)
+        memories.vectorResults = emptyList()
+        memories.addEvent(MemoryEvent(0, memory.id, "牙医复诊", null,
+            now.plusDays(7).toInstant().toEpochMilli(), now.zone.id, false, emptyList(), EventStatus.UPCOMING))
+        engine().handle("下周有什么安排？").toList()
+        assertTrue(rerank.calls.isEmpty())
+        val prompt = chat.streamRequests.single().messages.last().content
+        assertTrue(prompt.contains("未来 60 天的日程（按时间排序）：\n[1]${memory.content}"))
+        assertFalse(prompt.contains("弱相关"))
+        assertFalse(messages.assistant().meta.noRecord)
+        assertEquals(now.toInstant().toEpochMilli() to now.plusDays(60).toInstant().toEpochMilli(), memories.eventRanges.single())
+        assertEquals(memory.id, messages.assistant().meta.citations.single().memoryId)
+    }
+
+    @Test fun scheduleSectionDeduplicatesRecallAndExcludesInactiveMemory() = runTest {
+        val active = memories.seed("用户看牙医。", MemoryCategory.EVENT)
+        val inactive = memories.seed("用户旧的日程。", MemoryCategory.EVENT)
+        memories.deactivate(inactive.id)
+        for (memory in listOf(active, inactive)) {
+            memories.addEvent(MemoryEvent(0, memory.id, "复诊", null,
+                now.plusDays(1).toInstant().toEpochMilli(), now.zone.id, false, emptyList(), EventStatus.UPCOMING))
+        }
+        engine().handle("明天的日程？").toList()
+        assertTrue(rerank.calls.isEmpty())
+        val prompt = chat.streamRequests.single().messages.last().content
+        assertEquals(1, Regex(Regex.escape(active.content)).findAll(prompt).count())
+        assertFalse(prompt.contains(inactive.content))
+        assertEquals(active.id, messages.assistant().meta.citations.single().memoryId)
+    }
+
+    @Test fun scheduleBypassesLowScoresAndRelevanceLabels() = runTest {
+        val memory = memories.seed("用户10月17日15点牙医复诊。", MemoryCategory.EVENT)
+        memories.vectorResults = listOf(RetrievedMemory(memory, 0.001))
+        rerank.hits = listOf(RerankHit(0, 0.001))
+        memories.addEvent(MemoryEvent(0, memory.id, "牙医复诊", null,
+            now.plusDays(7).withHour(15).withMinute(0).toInstant().toEpochMilli(), now.zone.id,
+            false, emptyList(), EventStatus.UPCOMING))
+        val events = engine().handle("我接下来有哪些安排？").toList()
+        assertTrue(rerank.calls.isEmpty())
+        val prompt = chat.streamRequests.single().messages.last().content
+        assertTrue(prompt.contains("[1]${memory.content}（事件，记录于 1月1日）（事件时间：10月17日 周六 15:00）"))
+        assertFalse(prompt.contains("（弱相关）"))
+        assertFalse(messages.assistant().meta.noRecord)
+        assertEquals(memory.id, messages.assistant().meta.citations.single().memoryId)
+        assertTrue(events.any { it == EngineEvent.Stage(EngineStage.ANSWERING) })
+        assertTrue(events.last() is EngineEvent.Done)
+    }
+
+    @Test fun lowOrdinaryScoresCannotBlockScheduleSection() = runTest {
+        val ordinary = memories.seed()
+        val scheduled = memories.seed("用户明天复诊。", MemoryCategory.EVENT)
+        memories.vectorResults = listOf(RetrievedMemory(ordinary, 0.8), RetrievedMemory(scheduled, 0.001))
+        rerank.hits = listOf(RerankHit(0, 0.001))
+        memories.addEvent(MemoryEvent(0, scheduled.id, "复诊", null,
+            now.plusDays(1).toInstant().toEpochMilli(), now.zone.id, false, emptyList(), EventStatus.UPCOMING))
+        engine().handle("明天的安排？").toList()
+        assertEquals(listOf(ordinary.content), rerank.calls.single().second)
+        val prompt = chat.streamRequests.single().messages.last().content
+        assertFalse(prompt.contains(ordinary.content))
+        assertTrue(prompt.contains("未来 60 天的日程（按时间排序）：\n[1]${scheduled.content}"))
+        assertFalse(messages.assistant().meta.noRecord)
+        assertEquals(scheduled.id, messages.assistant().meta.citations.single().memoryId)
+    }
+
+    @Test fun ordinaryAndScheduleSectionsUseContinuousCitableNumbersInTimeOrder() = runTest {
+        val ordinary = memories.seed()
+        val later = memories.seed("用户下周看牙医。", MemoryCategory.EVENT)
+        val earlier = memories.seed("用户明天体检。", MemoryCategory.EVENT)
+        memories.vectorResults = listOf(RetrievedMemory(later, 0.8), RetrievedMemory(ordinary, 0.7))
+        // 故意先写较晚的事件，验证独立日程按时间排列。
+        memories.addEvent(MemoryEvent(0, later.id, "牙医", null,
+            now.plusDays(7).toInstant().toEpochMilli(), now.zone.id, false, emptyList(), EventStatus.UPCOMING))
+        memories.addEvent(MemoryEvent(0, earlier.id, "体检", null,
+            now.plusDays(1).toInstant().toEpochMilli(), now.zone.id, false, emptyList(), EventStatus.UPCOMING))
+        chat.chunks = listOf("体检[2]，牙医[3,1,4]，又提到牙医[3]。")
+        engine().handle("我的健康记录和接下来的安排？").toList()
+        assertEquals(listOf(ordinary.content), rerank.calls.single().second)
+        val prompt = chat.streamRequests.single().messages.last().content
+        assertTrue(prompt.contains("[1]（相关）${ordinary.content}"))
+        assertTrue(prompt.contains("[2]${earlier.content}"))
+        assertTrue(prompt.contains("[3]${later.content}"))
+        assertTrue(prompt.indexOf("[2]") < prompt.indexOf("[3]"))
+        assertEquals(1, Regex(Regex.escape(later.content)).findAll(prompt).count())
+        assertEquals("体检[2]，牙医[3][1]，又提到牙医[3]。", messages.assistant().content)
+        assertEquals(listOf(2, 3, 1), messages.assistant().meta.citations.map { it.index })
+        assertEquals(listOf(earlier.id, later.id, ordinary.id), messages.assistant().meta.citations.map { it.memoryId })
+    }
+
+    @Test fun scheduleWithoutUpcomingEventsStillUsesOrdinaryGate() = runTest {
+        val memory = memories.seed("用户取消了复诊。", MemoryCategory.EVENT)
+        memories.vectorResults = listOf(RetrievedMemory(memory, 0.7))
+        rerank.hits = listOf(RerankHit(0, 0.001))
+        memories.addEvent(MemoryEvent(0, memory.id, "复诊", null,
+            now.plusDays(1).toInstant().toEpochMilli(), now.zone.id, false, emptyList(), EventStatus.CANCELLED))
+        engine().handle("明天有什么安排？").toList()
+        assertEquals(listOf(memory.content), rerank.calls.single().second)
+        assertTrue(chat.streamRequests.isEmpty())
+        assertTrue(messages.assistant().meta.noRecord)
+    }
+
+    @Test fun ordinaryEventRecallIncludesCurrentRecordedAndPastEventTimes() = runTest {
+        val original = memories.seed("用户10月3日牙医复诊。", MemoryCategory.EVENT)
+        val memory = original.copy(createdAt = now.withMonth(3).withDayOfMonth(2).toInstant().toEpochMilli())
+        memories.rows[memory.id] = memory
+        memories.addEvent(MemoryEvent(0, memory.id, "牙医复诊", null,
+            now.minusDays(7).withHour(15).withMinute(0).toInstant().toEpochMilli(), now.zone.id,
+            false, emptyList(), EventStatus.DONE))
+        engine().handle("牙医复诊过了几天？").toList()
+        val request = chat.streamRequests.single()
+        assertTrue(request.messages.first().content.contains("当前时间：2026-10-10 19:30 周六（Asia/Shanghai）"))
+        assertTrue(request.messages.first().content.contains("回答涉及时间时以当前时间为准，说明是过去还是未来、还有几天"))
+        assertTrue(request.messages.last().content.contains("[1]（相关）${memory.content}（事件，记录于 3月2日）"))
+        assertTrue(request.messages.last().content.contains("（事件时间：10月3日 周六 15:00，已完成）"))
+        assertEquals(listOf(Long.MIN_VALUE to Long.MAX_VALUE), memories.eventRanges)
+        assertEquals(memory.id, messages.assistant().meta.citations.single().memoryId)
+    }
+
+    @Test fun answerReadsCurrentTimeAgainAfterAnalysis() = runTest {
+        memories.seed()
+        var current = now
+        val provider = object : ChatProvider by chat {
+            override suspend fun complete(request: ChatRequest): String {
+                val result = chat.complete(request)
+                current = now.plusDays(1)
+                return result
+            }
+        }
+        DefaultChatEngine(messages, memories, provider, { embedding }, { rerank }, settings,
+            TimeSource { current }, reminders).handle("问题").toList()
+        assertTrue(chat.completeRequests.single().messages.first().content.contains("2026-10-10 19:30 周六"))
+        assertTrue(chat.streamRequests.single().messages.first().content.contains("2026-10-11 19:30 周日"))
+    }
+
+    @Test fun scheduleSurvivesRerankFailureForOrdinaryResults() = runTest {
+        val ordinary = memories.seed()
+        val scheduled = memories.seed("用户明天复诊。", MemoryCategory.EVENT)
+        memories.vectorResults = listOf(RetrievedMemory(ordinary, 0.001))
+        memories.addEvent(MemoryEvent(0, scheduled.id, "复诊", null,
+            now.plusDays(1).toInstant().toEpochMilli(), now.zone.id, false, emptyList(), EventStatus.UPCOMING))
+        rerank.error = error()
+        engine().handle("明天的安排？").toList()
+        assertEquals(scheduled.id, messages.assistant().meta.citations.single().memoryId)
+        assertFalse(messages.assistant().meta.noRecord)
+        assertNotNull(messages.assistant().meta.error)
+    }
+
+    @Test fun invalidRerankIndexesAndNonFiniteScoresCannotCreateCitations() = runTest {
+        memories.seed()
+        rerank.hits = listOf(RerankHit(-1, 1.0), RerankHit(88, 1.0), RerankHit(0, Double.NaN), RerankHit(0, 0.1), RerankHit(0, 0.9))
+        engine().handle("问题").toList()
+        assertEquals(1, messages.assistant().meta.citations.size)
+        assertTrue(chat.streamRequests.single().messages.last().content.contains("[1]（相关）"))
+    }
+
+    @Test fun providerErrorUpdatesExistingAssistantAndEmitsFailed() = runTest {
+        for (kind in ProviderException.Kind.entries) {
+            chat.completeError = error(kind)
+            val events = engine().handle("消息").toList()
+            val assistant = messages.assistant()
+            assertTrue(assistant.content.startsWith("出错了："))
+            assertNotNull(assistant.meta.error)
+            assertEquals("测试模型", assistant.meta.model)
+            assertEquals(EngineEvent.Failed(assistant.id, assistant.meta.error!!), events.last())
+            assertFalse(events.any { it is EngineEvent.Done })
+        }
+    }
+
+    @Test fun streamFailureRetainsRememberedMetadataForUndo() = runTest {
+        chat.analysis = """{"intent":"both","operations":[{"op":"add","content":"用户喜欢茶。","category":"PREFERENCE"}]}"""
+        chat.streamError = error(ProviderException.Kind.SERVER)
+        val engine = engine()
+        val events = engine.handle("喜欢茶，记住了吗？").toList()
+        assertTrue(events.last() is EngineEvent.Failed)
+        assertEquals(1, messages.assistant().meta.remembered.size)
+        assertTrue(messages.assistant().content.startsWith("出错了："))
+        engine.undo(messages.assistant().id)
+        assertTrue(memories.rows.isEmpty())
+    }
+
+    @Test fun embeddingDocumentFailureDoesNotCreateMemory() = runTest {
+        chat.analysis = """{"intent":"remember","operations":[{"op":"add","content":"用户喜欢茶。"}]}"""
+        embedding.documentError = error()
+        val events = engine().handle("喜欢茶").toList()
+        assertTrue(events.last() is EngineEvent.Failed)
+        assertTrue(memories.rows.isEmpty())
+        assertTrue(messages.assistant().meta.remembered.isEmpty())
+    }
+
+    @Test fun cancellationPropagatesAndSavedMemoryRemainsUndoable() = runTest {
+        chat.analysis = """{"intent":"both","operations":[{"op":"add","content":"用户喜欢茶。"}]}"""
+        val provider = object : ChatProvider by chat {
+            override fun stream(request: ChatRequest) = flow<String> { throw CancellationException("测试取消") }
+        }
+        val engine = engine(provider)
+        try {
+            engine.handle("喜欢茶，记住了吗？").toList()
+            fail("取消应该继续传播")
+        } catch (_: CancellationException) {
+            assertEquals(1, messages.assistant().meta.remembered.size)
+            assertNull(messages.assistant().meta.error)
+        }
+        engine.undo(messages.assistant().id)
+        assertTrue(memories.rows.isEmpty())
+    }
+
+    @Test fun undoDeletesInReverseOrderAndIgnoresUserAndMissingMessage() = runTest {
+        chat.analysis = """{"intent":"remember","operations":[{"op":"add","content":"用户喜欢茶。"},{"op":"add","content":"用户喜欢咖啡。"}]}"""
+        val engine = engine()
+        engine.handle("喜欢茶和咖啡").toList()
+        val ids = messages.assistant().meta.remembered.map { it.memoryId }
+        engine.undo(1)
+        engine.undo(999)
+        assertTrue(memories.hardDeleted.isEmpty())
+        engine.undo(messages.assistant().id)
+        assertEquals(ids.reversed(), memories.hardDeleted)
+    }
+
+    @Test fun uncitedRefusalIsPersistedAsNoRecord() = runTest {
+        memories.seed()
+        chat.chunks = listOf("没有关于奶奶的记录。[8]")
+        engine().handle("奶奶吃什么药？").toList()
+        assertEquals("没有关于奶奶的记录。", messages.assistant().content)
+        assertTrue(messages.assistant().meta.noRecord)
+        assertTrue(messages.assistant().meta.citations.isEmpty())
+    }
+}

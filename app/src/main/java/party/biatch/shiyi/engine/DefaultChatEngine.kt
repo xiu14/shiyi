@@ -1,0 +1,251 @@
+package party.biatch.shiyi.engine
+
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.collect
+import kotlinx.coroutines.flow.emitAll
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import party.biatch.shiyi.domain.AppSettings
+import party.biatch.shiyi.domain.ChatEngine
+import party.biatch.shiyi.domain.ChatProvider
+import party.biatch.shiyi.domain.ChatRequest
+import party.biatch.shiyi.domain.EmbeddingProvider
+import party.biatch.shiyi.domain.EngineEvent
+import party.biatch.shiyi.domain.EngineStage
+import party.biatch.shiyi.domain.EventStatus
+import party.biatch.shiyi.domain.Memory
+import party.biatch.shiyi.domain.MemoryCategory
+import party.biatch.shiyi.domain.MemoryStore
+import party.biatch.shiyi.domain.MessageMeta
+import party.biatch.shiyi.domain.MessageStore
+import party.biatch.shiyi.domain.ProviderException
+import party.biatch.shiyi.domain.RememberedItem
+import party.biatch.shiyi.domain.ReminderScheduler
+import party.biatch.shiyi.domain.RerankProvider
+import party.biatch.shiyi.domain.RetrievedMemory
+import party.biatch.shiyi.domain.Role
+import party.biatch.shiyi.domain.SettingsRepository
+import party.biatch.shiyi.domain.TimeSource
+
+class DefaultChatEngine(
+    private val messages: MessageStore,
+    private val memories: MemoryStore,
+    private val chat: ChatProvider,
+    private val embedding: () -> EmbeddingProvider,
+    private val rerank: () -> RerankProvider,
+    private val settings: SettingsRepository,
+    private val time: TimeSource,
+    private val reminders: ReminderScheduler,
+) : ChatEngine {
+    // 串行化写入和撤销，避免连续发送或双击撤销时使用过期的 active 状态。
+    private val operationMutex = Mutex()
+
+    override fun handle(userText: String): Flow<EngineEvent> = flow {
+        operationMutex.withLock {
+            // 每次收集有独立状态，handle 返回的冷流可以安全地重新收集。
+            val state = RoundState()
+            emitAll(processRound(userText, state).catch { error ->
+                if (error !is ProviderException) throw error
+                val reason = providerReason(error)
+                val content = "出错了：$reason"
+                state.meta = state.meta.copy(error = reason)
+                state.assistantId?.let { messages.update(it, content, state.meta) }
+                emit(EngineEvent.Failed(state.assistantId, reason))
+            })
+        }
+    }
+
+    private fun processRound(userText: String, state: RoundState): Flow<EngineEvent> = flow {
+        val userId = messages.add(Role.USER, userText)
+        emit(EngineEvent.UserSaved(userId))
+        val assistantId = messages.add(Role.ASSISTANT, "")
+        state.assistantId = assistantId
+        val config = settings.current()
+        state.meta = state.meta.copy(model = config.chatModel)
+        val now = time.now()
+
+        emit(EngineEvent.Stage(EngineStage.ANALYZING))
+        val candidates = retrieve(userText, 8, state).map { it.memory }
+        val recent = messages.recent(8).filter { it.id != userId && it.id != assistantId }
+            .sortedWith(compareBy({ it.createdAt }, { it.id })).takeLast(6)
+        val analysis = AnalysisParser.parse(
+            chat.complete(ChatRequest(
+                config.chatModel, Prompts.analysis(now, recent, candidates, userText),
+                temperature = 0.0, jsonMode = true,
+            )), userText,
+        )
+
+        emit(EngineEvent.Stage(EngineStage.SAVING))
+        saveOperations(analysis.operations, candidates, userId, userText, config, state)
+
+        var content: String
+        if (analysis.intent == Intent.ASK || analysis.intent == Intent.BOTH) {
+            emit(EngineEvent.Stage(EngineStage.RECALLING))
+            val query = analysis.searchQuery.ifBlank { userText }
+            val recalled = retrieve(query, 20, state)
+            val recallNow = time.now()
+            val scheduleRequested = scheduleQuestion.containsMatchIn(userText) || scheduleQuestion.containsMatchIn(query)
+            val from = recallNow.toInstant().toEpochMilli()
+            val to = recallNow.plusDays(60).toInstant().toEpochMilli()
+            val upcoming = if (scheduleRequested) {
+                memories.eventsBetween(from, to).filter {
+                    it.status == EventStatus.UPCOMING && it.startAt >= from && it.startAt < to
+                }.sortedWith(compareBy({ it.startAt }, { it.id }))
+            } else emptyList()
+            val scheduled = upcoming.mapNotNull { event ->
+                memories.get(event.memoryId)?.takeIf { it.active }
+            }.distinctBy { it.id }
+            val scheduledIds = scheduled.map { it.id }.toSet()
+            // 确认存在的未来日程独立提供，不让语义相关性分数将其过滤或降为弱相关。
+            val ranked = rank(query, recalled.filterNot { it.memory.id in scheduledIds }, state)
+            val selected = ranked.filter { it.score.isFinite() && it.score >= config.rejectThreshold }.take(5)
+            if (selected.isEmpty() && scheduled.isEmpty()) {
+                content = NO_RECORD
+                state.meta = state.meta.copy(noRecord = true)
+            } else {
+                val eventMemoryIds = selected.filter { it.memory.category == MemoryCategory.EVENT }
+                    .map { it.memory.id }.toSet()
+                // 现有契约没有按记忆 id 查询事件的方法，按全时间范围读取后过滤，保留过去事件的时间。
+                val recalledEvents = if (eventMemoryIds.isNotEmpty()) {
+                    memories.eventsBetween(Long.MIN_VALUE, Long.MAX_VALUE).filter { it.memoryId in eventMemoryIds }
+                } else emptyList()
+                val eventsByMemory = (upcoming.filter { it.memoryId in scheduledIds } + recalledEvents)
+                    .distinctBy { it.id }.sortedWith(compareBy({ it.startAt }, { it.id })).groupBy { it.memoryId }
+                val answerMemories = selected.map { it.memory } + scheduled
+                emit(EngineEvent.Stage(EngineStage.ANSWERING))
+                val answer = StringBuilder()
+                chat.stream(ChatRequest(
+                    config.chatModel, Prompts.answer(
+                        userText, selected, config.relevanceThreshold, time.now(), scheduled, eventsByMemory,
+                    ),
+                    temperature = 0.2,
+                )).collect { delta ->
+                    answer.append(delta)
+                    emit(EngineEvent.AnswerDelta(assistantId, delta))
+                }
+                val validated = CitationValidator.validate(answer.toString(), answerMemories)
+                content = validated.content
+                state.meta = state.meta.copy(citations = validated.citations, noRecord = validated.noRecord)
+            }
+        } else {
+            content = analysis.reply.ifBlank {
+                if (state.meta.remembered.isNotEmpty()) "已记下。" else "好的。"
+            }
+        }
+        messages.update(assistantId, content, state.meta)
+        emit(EngineEvent.Done(assistantId))
+    }
+
+    private suspend fun saveOperations(
+        operations: List<MemoryOperation>,
+        candidates: List<Memory>,
+        userId: Long,
+        userText: String,
+        config: AppSettings,
+        state: RoundState,
+    ) {
+        val candidateIds = candidates.map { it.id }.toSet()
+        val allowed = operations.filter { it.kind == OperationKind.ADD || it.targetId in candidateIds }
+        val writes = allowed.filter { it.kind != OperationKind.DELETE }
+        val provider = if (writes.isNotEmpty()) embedding() else null
+        val vectors = provider?.embedDocuments(writes.map { it.content }).orEmpty()
+        if (vectors.size != writes.size || vectors.any { it.isEmpty() || it.any { value -> !value.isFinite() } }) {
+            throw ProviderException("向量服务返回了无效的记忆向量", ProviderException.Kind.BAD_RESPONSE)
+        }
+        var vectorIndex = 0
+        for (operation in allowed) {
+            val vector = if (operation.kind != OperationKind.DELETE) vectors[vectorIndex++] else null
+            // 同一轮多次命中同一旧 id 时，只执行仍有效的操作。
+            if (operation.kind != OperationKind.ADD && memories.get(operation.targetId!!)?.active != true) continue
+            if (operation.kind == OperationKind.DELETE) {
+                memories.deactivate(operation.targetId!!)
+                continue
+            }
+            val planned = operation.event?.let { EventPlanner.plan(it, userText, time.now(), config) }
+            val memoryId = if (operation.kind == OperationKind.UPDATE) {
+                memories.supersede(operation.targetId!!, operation.content, operation.category, userId, vector!!, provider!!.modelId)
+            } else {
+                memories.add(operation.content, operation.category, userId, vector!!, provider!!.modelId)
+            }
+            var remembered = RememberedItem(
+                memoryId, operation.content, operation.category,
+                replacedMemoryId = operation.targetId.takeIf { operation.kind == OperationKind.UPDATE },
+                warning = planned?.warning,
+            )
+            state.meta = state.meta.copy(remembered = state.meta.remembered + remembered)
+            // 保存已完成的变更，后续回答服务失败或在回答阶段取消时仍能从消息撤销。
+            messages.update(state.assistantId!!, "", state.meta)
+            planned?.event?.let { event ->
+                val savedEvent = event.copy(memoryId = memoryId)
+                val eventId = memories.addEvent(savedEvent)
+                remembered = remembered.copy(
+                    eventId = eventId, eventStartAt = savedEvent.startAt,
+                    eventLocation = savedEvent.location, remindAt = savedEvent.remindAt,
+                )
+                state.meta = state.meta.copy(remembered = state.meta.remembered.dropLast(1) + remembered)
+                messages.update(state.assistantId!!, "", state.meta)
+                reminders.schedule(savedEvent.copy(id = eventId))
+            }
+        }
+    }
+
+    private suspend fun retrieve(query: String, limit: Int, state: RoundState): List<RetrievedMemory> = try {
+        val provider = embedding()
+        memories.searchByVector(provider.embedQuery(query), provider.modelId, limit)
+            .filter { it.memory.active }.distinctBy { it.memory.id }.take(limit)
+    } catch (_: ProviderException) {
+        state.meta = state.meta.copy(error = RETRIEVAL_ERROR)
+        // 关键词接口只有排序，没有数值分数；用倒数排名供重排失败时兜底。
+        memories.searchByKeyword(query, limit).filter { it.active }.distinctBy { it.id }.take(limit)
+            .mapIndexed { index, memory -> RetrievedMemory(memory, 1.0 / (index + 1)) }
+    }
+
+    private suspend fun rank(query: String, candidates: List<RetrievedMemory>, state: RoundState): List<RetrievedMemory> {
+        if (candidates.isEmpty()) return emptyList()
+        return try {
+            val hits = rerank().rerank(query, candidates.map { it.memory.content })
+            val valid = hits.filter { it.index in candidates.indices && it.score.isFinite() }
+                .sortedByDescending { it.score }.distinctBy { it.index }
+            if (valid.isEmpty()) throw ProviderException("重排服务未返回有效结果", ProviderException.Kind.BAD_RESPONSE)
+            valid.map { RetrievedMemory(candidates[it.index].memory, it.score) }
+        } catch (_: ProviderException) {
+            state.meta = state.meta.copy(error = state.meta.error ?: "重排服务不可用，已使用检索结果")
+            candidates.filter { it.score.isFinite() }.sortedByDescending { it.score }
+        }
+    }
+
+    override suspend fun undo(assistantMessageId: Long) {
+        operationMutex.withLock {
+            val message = messages.get(assistantMessageId) ?: return
+            if (message.role != Role.ASSISTANT || message.meta.undone) return
+            for (item in message.meta.remembered.asReversed()) {
+                item.eventId?.let { reminders.cancel(it) }
+                memories.hardDelete(item.memoryId)
+                item.replacedMemoryId?.let { memories.restore(it) }
+            }
+            messages.update(message.id, message.content, message.meta.copy(undone = true))
+        }
+    }
+
+    private class RoundState {
+        var assistantId: Long? = null
+        var meta = MessageMeta()
+    }
+
+    private fun providerReason(error: ProviderException): String = when (error.kind) {
+        ProviderException.Kind.NETWORK -> "网络连接失败，请稍后重试"
+        ProviderException.Kind.AUTH -> "服务认证失败，请检查密钥"
+        ProviderException.Kind.RATE_LIMIT -> "请求过于频繁，请稍后重试"
+        ProviderException.Kind.SERVER -> "服务暂时不可用，请稍后重试"
+        ProviderException.Kind.BAD_RESPONSE -> "服务返回的数据无法识别，请重试"
+        ProviderException.Kind.NOT_CONFIGURED -> "请先在设置中配置服务地址、模型和密钥"
+    }
+
+    private companion object {
+        const val NO_RECORD = "我没有关于这个的记录。要现在告诉我吗？"
+        const val RETRIEVAL_ERROR = "检索服务不可用，结果可能不完整"
+        val scheduleQuestion = Regex("安排|日程|计划|哪天|什么时候|几号|下周|明天|这周|下个月|何时|今天|后天|本周|本月")
+    }
+}
