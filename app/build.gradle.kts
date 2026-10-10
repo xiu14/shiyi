@@ -43,7 +43,10 @@ android {
         versionName = "0.2.0"
         // 只打 64 位 ARM，onnxruntime 原生库每种 ABI 约 15 MB
         ndk { abiFilters += "arm64-v8a" }
+        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
+    // 设备端测试读同一份标准答案
+    sourceSets["androidTest"].assets.srcDir("src/test/resources/local-models")
 
     // 带模型的完整安装包：./gradlew :app:assembleDebug -Pshiyi.bundleModels=true
     if (bundleModels) sourceSets["main"].assets.srcDir(modelAssets)
@@ -104,6 +107,9 @@ dependencies {
     debugImplementation("androidx.compose.ui:ui-tooling")
 
     testImplementation("junit:junit:4.13.2")
+    androidTestImplementation("androidx.test:runner:1.6.2")
+    androidTestImplementation("androidx.test:core:1.6.1")
+    androidTestImplementation("androidx.test.ext:junit:1.2.1")
     testImplementation("com.microsoft.onnxruntime:onnxruntime:1.30.0")
     testImplementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:1.9.0")
     testImplementation("com.squareup.okhttp3:mockwebserver:4.12.0")

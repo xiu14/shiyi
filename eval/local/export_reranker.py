@@ -4,7 +4,10 @@
 手机只需要最后一个位置上 no / yes 两个值。做法：
 1. 在 lm_head（MatMulNBits）前对 norm 输出切片，只保留最后一个位置；
 2. lm_head 之后 Gather [no=2152, yes=9693]，Squeeze 成 [batch, 2]，输出名 yes_no_logits；
-3. 删除 logits 与全部 present.* 输出，ORT 会裁掉不再需要的节点。
+3. 删除全词表 logits 输出；保留 present.* KV 输出：App 先算一次共同开头（系统提示 + 指令 + 问题）
+   取 KV，再对每条记忆只算自己的 token，省掉每条重复计算约 80 个 token；
+4. MatMulNBits 的 accuracy_level 由 4 改为 1：4 允许把激活压成 int8 计算，ARM 与 x86 的近似误差不同
+   （Y700 上同一对文本 0.62 vs 服务器 0.78），1 全程 fp32，两端一致（服务器 0.81）。
 官方打分 = softmax([no, yes])[1]，与 worker.py 相同。左填充时最后一列总是真实 token。
 """
 import sys
@@ -43,7 +46,13 @@ def main():
     graph.node.insert(index, last)
     graph.node.extend([pick, squeeze])
 
-    keep = [o for o in graph.output if o.name != 'logits' and not o.name.startswith('present.')]
+    for node in graph.node:
+        if node.op_type == 'MatMulNBits':
+            for attr in node.attribute:
+                if attr.name == 'accuracy_level':
+                    attr.i = 1
+
+    keep = [o for o in graph.output if o.name != 'logits']
     del graph.output[:]
     graph.output.extend(keep)
     graph.output.append(helper.make_tensor_value_info('yes_no_logits', TensorProto.FLOAT, ['batch_size', 2]))

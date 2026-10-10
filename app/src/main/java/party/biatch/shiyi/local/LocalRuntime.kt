@@ -27,8 +27,8 @@ object LocalModelFiles {
     val MERGES = ModelFile("merges.txt", 1_671_853, "8831e4f1a044471340f7c0a83d7bd71306a5b867e95fd870f74d0c5308a904d5")
     /** Qdrant/Qwen3-Embedding-0.6B-onnx 的 onnx/model_quantized.onnx。 */
     val EMBEDDING = ModelFile("embedding.onnx", 1_120_604_114, "b39d0623bfc7d2dfc2dcc0d32152c5c5b8d61e9e74679e8222dcce5cf32486b9")
-    /** onnx-community/Qwen3-Reranker-0.6B-ONNX 的 model_q4.onnx，经 eval/local/export_reranker.py 改为只输出 [no, yes]。 */
-    val RERANKER = ModelFile("reranker.onnx", 995_231_122, "3a360f65b182032535fb0b31eb0bb818798ed39f4292a391c98a7bab94d5bccd")
+    /** onnx-community/Qwen3-Reranker-0.6B-ONNX 的 model_q4.onnx，经 eval/local/export_reranker.py 改为只输出 [no, yes] 与 KV、fp32 计算。 */
+    val RERANKER = ModelFile("reranker.onnx", 995_236_254, "04f6eaf14c384b38cd55e459e8d7e41929a7db91203f8d77d1b6a81acc73d7d5")
     val ALL = listOf(VOCAB, MERGES, EMBEDDING, RERANKER)
     val TOTAL_BYTES = ALL.sumOf { it.size }
 }
@@ -111,35 +111,64 @@ class LocalRuntime(private val dir: File, private val threads: Int = 4) {
         }
     }
 
-    /** Qwen3-Reranker 官方模板；分数 = softmax([no, yes]) 中 yes 的概率。 */
-    suspend fun score(query: String, document: String): Double = infer {
+    suspend fun score(query: String, document: String): Double = scoreAll(query, listOf(document)).single()
+
+    /**
+     * Qwen3-Reranker 官方模板；分数 = softmax([no, yes]) 中 yes 的概率。
+     * 系统提示 + 指令 + 问题对所有候选相同：先算一次取 KV 缓存，每条记忆只算自己的 token 和结尾模板。
+     * 共同部分必须是整段文本分词结果的前缀（BPE 在边界上不跨越），否则该条退回整段计算。
+     */
+    suspend fun scoreAll(query: String, documents: List<String>): List<Double> = infer {
         val tok = tokenizer()
-        val body = tok.encode("<Instruct>: $INSTRUCTION\n<Query>: $query\n<Document>: $document")
-        val prefix = tok.encode(PREFIX)
-        val suffix = tok.encode(SUFFIX)
-        val ids = (prefix.asList() + body.asList().take(MAX_TOKENS - prefix.size - suffix.size) + suffix.asList())
-        val n = ids.size.toLong()
-        val inputs = HashMap<String, OnnxTensor>()
-        inputs["input_ids"] = longTensor(ids.map(Int::toLong).toLongArray(), n)
-        inputs["attention_mask"] = longTensor(LongArray(ids.size) { 1 }, n)
-        inputs["position_ids"] = longTensor(LongArray(ids.size) { it.toLong() }, n)
+        val session = rerankerSession()
+        val suffix = tok.encode(SUFFIX).asList()
+        val head = "<Instruct>: $INSTRUCTION\n<Query>: $query\n<Document>:"
+        val headIds = tok.encode(head).asList()
+        val shared = tok.encode(PREFIX).asList() + headIds
+        val pastNames = session.inputNames.filter { it.startsWith("past_key_values.") }
+        val emptyPast = pastNames.associateWith { OnnxTensor.createTensor(env, FloatBuffer.allocate(0), longArrayOf(1, KV_HEADS, 0, HEAD_DIM)) }
+        val start = tensors(shared, offset = 0, total = shared.size)
         try {
-            val session = rerankerSession()
-            for (name in session.inputNames) {
-                if (name.startsWith("past_key_values.")) {
-                    inputs[name] = OnnxTensor.createTensor(env, FloatBuffer.allocate(0), longArrayOf(1, KV_HEADS, 0, HEAD_DIM))
+            session.run(start + emptyPast, pastNames.map(::presentName).toSet()).use { cached ->
+                val past = pastNames.associateWith { cached.get(presentName(it)).get() as OnnxTensor }
+                documents.map { doc ->
+                    val body = tok.encode("$head $doc").asList()
+                    if (body.size >= headIds.size && body.subList(0, headIds.size) == headIds) {
+                        val ids = body.drop(headIds.size).take(MAX_TOKENS - shared.size - suffix.size) + suffix
+                        yesProbability(session, tensors(ids, offset = shared.size, total = shared.size + ids.size), past)
+                    } else {
+                        val ids = shared.dropLast(headIds.size) + body.take(MAX_TOKENS - shared.size + headIds.size - suffix.size) + suffix
+                        yesProbability(session, tensors(ids, offset = 0, total = ids.size), emptyPast)
+                    }
                 }
             }
-            session.run(inputs, setOf("yes_no_logits")).use { result ->
-                val logits = (result[0] as OnnxTensor).floatBuffer
-                val no = logits.get(0).toDouble()
-                val yes = logits.get(1).toDouble()
-                1.0 / (1.0 + exp(no - yes))
-            }
         } finally {
-            inputs.values.forEach(OnnxTensor::close)
+            start.values.forEach(OnnxTensor::close)
+            emptyPast.values.forEach(OnnxTensor::close)
         }
     }
+
+    /** input_ids 与 position_ids 只含本次新 token；attention_mask 覆盖缓存 + 新 token。 */
+    private fun tensors(ids: List<Int>, offset: Int, total: Int): Map<String, OnnxTensor> {
+        val n = ids.size.toLong()
+        return mapOf(
+            "input_ids" to longTensor(LongArray(ids.size) { ids[it].toLong() }, n),
+            "attention_mask" to longTensor(LongArray(total) { 1 }, total.toLong()),
+            "position_ids" to longTensor(LongArray(ids.size) { (offset + it).toLong() }, n),
+        )
+    }
+
+    /** [inputs] 用完即关；[past] 归调用方所有。 */
+    private fun yesProbability(session: OrtSession, inputs: Map<String, OnnxTensor>, past: Map<String, OnnxTensor>): Double = try {
+        session.run(inputs + past, setOf("yes_no_logits")).use { result ->
+            val logits = (result.get("yes_no_logits").get() as OnnxTensor).floatBuffer
+            1.0 / (1.0 + exp(logits.get(0).toDouble() - logits.get(1).toDouble()))
+        }
+    } finally {
+        inputs.values.forEach(OnnxTensor::close)
+    }
+
+    private fun presentName(past: String) = past.replace("past_key_values.", "present.")
 
     private fun longTensor(values: LongArray, n: Long) = OnnxTensor.createTensor(env, LongBuffer.wrap(values), longArrayOf(1, n))
 
@@ -164,10 +193,10 @@ class LocalEmbeddingProvider(private val runtime: LocalRuntime) : EmbeddingProvi
     }
 }
 
-/** 只重排向量召回的前 [maxCandidates] 条：手机上每条约 0.3–1 秒。 */
+/** 只重排向量召回的前 [maxCandidates] 条。 */
 class LocalRerankProvider(private val runtime: LocalRuntime, private val maxCandidates: Int = 10) : RerankProvider {
     override suspend fun rerank(query: String, documents: List<String>, topN: Int?): List<RerankHit> {
-        val hits = documents.take(maxCandidates).mapIndexed { index, doc -> RerankHit(index, runtime.score(query, doc)) }
+        val hits = runtime.scoreAll(query, documents.take(maxCandidates)).mapIndexed { index, score -> RerankHit(index, score) }
             .sortedByDescending { it.score }
         return if (topN != null) hits.take(topN) else hits
     }

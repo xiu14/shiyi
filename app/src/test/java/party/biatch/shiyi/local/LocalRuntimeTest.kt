@@ -48,10 +48,14 @@ class LocalRuntimeTest {
             val cosine = expected.indices.sumOf { expected[it] * actual[it] }
             assertTrue("余弦 $cosine", cosine > 0.9999)
         }
-        for (item in golden.getValue("rerank_scores").jsonArray) {
-            val o = item.jsonObject
-            val score = runtime.score(o.getValue("query").jsonPrimitive.content, o.getValue("document").jsonPrimitive.content)
-            assertEquals(o.getValue("score").jsonPrimitive.double, score, 1e-4)
+        // 按问题分组走 scoreAll（共享开头的 KV 缓存），对照 Python 的整段计算结果
+        val pairs = golden.getValue("rerank_scores").jsonArray.map { it.jsonObject }
+        for ((query, group) in pairs.groupBy { it.getValue("query").jsonPrimitive.content }) {
+            val expected = group.map { it.getValue("score").jsonPrimitive.double }
+            val scores = runtime.scoreAll(query, group.map { it.getValue("document").jsonPrimitive.content })
+            scores.forEachIndexed { i, score ->
+                assertEquals(expected[i], score, 1e-4)
+            }
         }
         val query = "我对什么过敏来着？"
         val docs = List(10) { "用户对第 $it 种东西过敏，需要注意饮食和用药。" }
