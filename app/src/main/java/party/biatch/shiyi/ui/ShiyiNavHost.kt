@@ -75,7 +75,9 @@ fun ShiyiNavHost(deps: UiDeps) {
                 }
             }
         }) { padding ->
-        NavHost(navController = nav, startDestination = "chat", modifier = Modifier.padding(padding).imePadding()) {
+        // 先消费掉 Scaffold 已经让出的底部空间（导航栏），键盘弹出时 imePadding 只补差额，输入框贴着键盘
+        NavHost(navController = nav, startDestination = "chat",
+            modifier = Modifier.padding(padding).consumeWindowInsets(padding).imePadding()) {
             composable("chat") { ChatScreen(state, actions) }
             composable("memories") { MemoryScreen(state, actions) }
             composable("schedule") { ScheduleScreen(state) }

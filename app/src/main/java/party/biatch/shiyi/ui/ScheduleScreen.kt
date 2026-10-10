@@ -54,8 +54,8 @@ fun ScheduleScreen(state: UiState) {
             val zone = ZoneId.of(event.zoneId)
             val date = localDate(event.startAt, zone)
             Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min)) {
-                Column(Modifier.width(72.dp).padding(top = 4.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Text(monthDay(date), fontFamily = BrandSerif, fontWeight = FontWeight.SemiBold, fontSize = 18.sp)
+                Column(Modifier.width(84.dp).padding(top = 4.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text(monthDay(date), fontFamily = BrandSerif, fontWeight = FontWeight.SemiBold, fontSize = 17.sp, maxLines = 1, softWrap = false)
                     MutedText(weekday(date), small = true)
                 }
                 Box(Modifier.width(16.dp).fillMaxHeight(), contentAlignment = Alignment.TopCenter) {
@@ -65,7 +65,7 @@ fun ScheduleScreen(state: UiState) {
                 Column(Modifier.weight(1f).padding(start = 12.dp, bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text((if (event.allDay) "全天" else timeText(event.startAt, zone)) + "  ${event.title}", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
                     event.location?.takeIf { it.isNotBlank() }?.let { MutedText(it) }
-                    if (event.remindAt.isNotEmpty()) MutedText("提醒：" + event.remindAt.joinToString("、") { reminderText(it, zone) })
+                    if (event.remindAt.isNotEmpty()) MutedText("提醒：" + event.remindAt.joinToString("、") { reminderText(it, zone, date) })
                     HorizontalDivider(Modifier.padding(top = 16.dp), thickness = 0.5.dp)
                 }
             }

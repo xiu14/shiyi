@@ -47,9 +47,9 @@ fun MemoryScreen(state: UiState, actions: UiActions = UiActions()) {
                         group.memories.forEachIndexed { index, memory ->
                             var menu by remember(memory.id) { mutableStateOf(false) }
                             Row(Modifier.fillMaxWidth().combinedClickable(onClick = { menu = true }, onLongClick = { menu = true }).padding(start = 12.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                                if (memory.pinned) Box(Modifier.width(2.dp).height(32.dp).background(MaterialTheme.colorScheme.primary))
+                                if (memory.pinned) Icon(Icons.Outlined.PushPin, "已置顶", Modifier.padding(start = 4.dp).size(18.dp), tint = MaterialTheme.colorScheme.primary)
                                 Column(Modifier.weight(1f).padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    Text(memory.content, style = MaterialTheme.typography.titleLarge)
+                                    Text(memory.content, style = MaterialTheme.typography.bodyLarge)
                                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                         Tag(memory.category.label)
                                         MutedText(recordedLabel(memory.createdAt, state.now), small = true)

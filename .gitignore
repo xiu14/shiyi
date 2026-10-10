@@ -24,3 +24,6 @@ eval/results/raw/
 
 # Gradle
 .kotlin/
+
+# 截图测试输出
+design/screenshots/

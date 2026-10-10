@@ -3,7 +3,7 @@ package party.biatch.shiyi.domain
 import kotlinx.coroutines.flow.Flow
 
 data class AppSettings(
-    val chatBaseUrl: String = "",
+    val chatBaseUrl: String = "https://api.example.com",
     val chatModel: String = "",
     /** 最近一次「拉取模型」的结果，供设置页单选。 */
     val chatModels: List<String> = emptyList(),

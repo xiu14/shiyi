@@ -150,8 +150,11 @@ private fun KeyField(mask: String, enabled: Boolean, onClick: () -> Unit) {
 }
 @Composable
 private fun ModelRadio(model: String, selected: Boolean, enabled: Boolean = true, onClick: () -> Unit) {
-    Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).clickable(enabled = enabled, onClick = onClick), verticalAlignment = Alignment.CenterVertically) {
-        RadioButton(selected, onClick = onClick, enabled = enabled)
+    Row(Modifier.fillMaxWidth().heightIn(min = 40.dp).clickable(enabled = enabled, onClick = onClick), verticalAlignment = Alignment.CenterVertically) {
+        // 整行已是点击区域，单选框本身不再撑出 48dp 的最小触控尺寸
+        CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides 0.dp) {
+            RadioButton(selected, onClick = null, enabled = enabled, modifier = Modifier.padding(end = 12.dp))
+        }
         Text(model, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
         if (selected) Text("当前", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
     }

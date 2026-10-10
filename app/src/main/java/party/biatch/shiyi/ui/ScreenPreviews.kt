@@ -19,7 +19,7 @@ private val PreviewMemories = listOf(
     Memory(6, "好友陈默在深圳做设计师，生日 7 月 3 日", MemoryCategory.RELATION, stamp(5, 20), stamp(5, 20), false, true, null, null),
     Memory(7, "喜欢冰美式，下午三点后不喝咖啡", MemoryCategory.PREFERENCE, stamp(5, 3), stamp(5, 3), false, true, null, null),
 )
-private val PreviewState = UiState(
+internal val PreviewState = UiState(
     now = PreviewNow, memories = PreviewMemories, replacedIds = setOf(4),
     settings = AppSettings(chatBaseUrl = "https://api.example.com/v1", chatModel = "claude-sonnet-5-5", chatModels = listOf("claude-sonnet-5-5", "gpt-5.6-sol", "deepseek-v4", "qwen3.5-max")),
     chatKeyMask = "sk-••••3f2a", siliconKeyMask = "sk-••••1a2b", siliconStatus = "● 已连接 · 142 ms", reindexProgress = "128 / 128",

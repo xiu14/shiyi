@@ -45,7 +45,9 @@ fun groupMemories(memories: List<Memory>, now: ZonedDateTime): List<MemoryGroup>
     return listOf(MemoryGroup("置顶", pinned), MemoryGroup("本周", week), MemoryGroup("更早", earlier)).filter { it.memories.isNotEmpty() }
 }
 fun timeText(millis: Long, zone: ZoneId): String = Instant.ofEpochMilli(millis).atZone(zone).toLocalTime().toString().take(5)
-fun reminderText(millis: Long, zone: ZoneId): String = "${monthDay(localDate(millis, zone))} ${timeText(millis, zone)}"
+fun reminderText(millis: Long, zone: ZoneId, eventDay: LocalDate? = null): String =
+    if (eventDay != null && localDate(millis, zone) == eventDay) "当天 ${timeText(millis, zone)}"
+    else "${monthDay(localDate(millis, zone))} ${timeText(millis, zone)}"
 fun maskKey(key: String?): String = if (key.isNullOrBlank()) "" else "sk-••••${key.takeLast(4)}"
 fun stageLabel(stage: EngineStage?): String = when (stage) {
     EngineStage.ANALYZING -> "正在理解…"; EngineStage.RECALLING -> "正在回忆…"

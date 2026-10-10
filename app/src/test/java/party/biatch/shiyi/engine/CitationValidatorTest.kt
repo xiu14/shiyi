@@ -7,10 +7,10 @@ class CitationValidatorTest {
     private val store = InMemoryMemoryStore()
     private val memories = listOf(store.seed("用户喜欢咖啡。"), store.seed("用户对青霉素过敏，这是需要长期保存的健康信息。"))
 
-    @Test fun stripsOutOfBoundsMarkersAndKeepsFirstAppearanceOrder() {
+    @Test fun stripsOutOfBoundsMarkersAndRenumbersInFirstAppearanceOrder() {
         val result = CitationValidator.validate("过敏[2][1][2]，越界[-1][-2147483648][0][3][999999999999999999999]。", memories)
-        assertEquals("过敏[2][1][2]，越界。", result.content)
-        assertEquals(listOf(2, 1), result.citations.map { it.index })
+        assertEquals("过敏[1][2][1]，越界。", result.content)
+        assertEquals(listOf(1, 2), result.citations.map { it.index })
         assertEquals(memories[1].id, result.citations[0].memoryId)
         assertEquals(memories[1].content.take(16), result.citations[0].summary)
         assertEquals(memories[1].createdAt, result.citations[0].recordedAt)
@@ -18,8 +18,15 @@ class CitationValidatorTest {
 
     @Test fun validatesCombinedMarkersIndividually() {
         val result = CitationValidator.validate("事实[2,9,1,2]与[1，2]以及[ 0, 2 ]。", memories)
-        assertEquals("事实[2][1][2]与[1][2]以及[2]。", result.content)
-        assertEquals(listOf(2, 1), result.citations.map { it.index })
+        assertEquals("事实[1][2][1]与[2][1]以及[1]。", result.content)
+        assertEquals(listOf(1, 2), result.citations.map { it.index })
+        assertEquals(listOf(memories[1].id, memories[0].id), result.citations.map { it.memoryId })
+    }
+
+    @Test fun singleCitationOfLaterMemoryBecomesOne() {
+        val result = CitationValidator.validate("护照2027年8月到期 [2]。", memories)
+        assertEquals("护照2027年8月到期 [1]。", result.content)
+        assertEquals(listOf(1), result.citations.map { it.index })
     }
 
     @Test fun noRecordOnlyWhenRefusalHasNoValidCitation() {

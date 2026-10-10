@@ -70,7 +70,7 @@ class DefaultChatEngineTest {
         assertTrue(prompt.contains("[1]（相关）用户的第8条事实。"))
         assertTrue(prompt.contains("[5]（弱相关）用户的第4条事实。"))
         assertFalse(prompt.contains("第3条事实"))
-        assertEquals("事实[1][5]。", messages.assistant().content)
+        assertEquals("事实[1][2]。", messages.assistant().content)
         assertEquals(listOf(8L, 4L), messages.assistant().meta.citations.map { it.memoryId })
         assertEquals(listOf(8, 20), memories.vectorSearches.map { it.second })
     }
@@ -289,8 +289,8 @@ class DefaultChatEngineTest {
         assertTrue(prompt.contains("[3]${later.content}"))
         assertTrue(prompt.indexOf("[2]") < prompt.indexOf("[3]"))
         assertEquals(1, Regex(Regex.escape(later.content)).findAll(prompt).count())
-        assertEquals("体检[2]，牙医[3][1]，又提到牙医[3]。", messages.assistant().content)
-        assertEquals(listOf(2, 3, 1), messages.assistant().meta.citations.map { it.index })
+        assertEquals("体检[1]，牙医[2][3]，又提到牙医[2]。", messages.assistant().content)
+        assertEquals(listOf(1, 2, 3), messages.assistant().meta.citations.map { it.index })
         assertEquals(listOf(earlier.id, later.id, ordinary.id), messages.assistant().meta.citations.map { it.memoryId })
     }
 

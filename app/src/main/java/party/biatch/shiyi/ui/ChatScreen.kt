@@ -11,6 +11,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.*
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.*
 import party.biatch.shiyi.domain.*
@@ -140,7 +141,7 @@ private fun RememberedCard(item: RememberedItem, current: Memory?, undone: Boole
                 Text((current?.content ?: item.content) + (item.eventLocation?.takeIf { it.isNotBlank() }?.let { " · $it" } ?: ""), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
                 item.eventStartAt?.let { timestamp ->
                     val date = localDate(timestamp, state.now.zone)
-                    val reminders = item.remindAt.joinToString("、") { reminderText(it, state.now.zone) }
+                    val reminders = item.remindAt.joinToString("、") { reminderText(it, state.now.zone, date) }
                     MutedText("${weekday(date)} ${timeText(timestamp, state.now.zone)}" + if (reminders.isNotBlank()) " · $reminders 提醒" else "")
                 }
             }
@@ -148,10 +149,18 @@ private fun RememberedCard(item: RememberedItem, current: Memory?, undone: Boole
         item.warning?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error) }
         if (!undone) {
             HorizontalDivider(thickness = 0.5.dp)
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                TextButton(onClick = onEdit, enabled = current?.active == true) { Text("编辑") }
-                TextButton(onClick = onUndo) { Text("撤销") }
+            Row(Modifier.fillMaxWidth().height(32.dp), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
+                CardAction("编辑", enabled = current?.active == true, onClick = onEdit)
+                VerticalDivider(Modifier.height(14.dp), thickness = 0.5.dp)
+                CardAction("撤销", onClick = onUndo)
             }
         }
     }
+}
+
+@Composable
+private fun CardAction(label: String, enabled: Boolean = true, onClick: () -> Unit) {
+    Text(label, Modifier.clip(RoundedCornerShape(8.dp)).clickable(enabled = enabled, onClick = onClick).padding(horizontal = 14.dp, vertical = 6.dp),
+        style = MaterialTheme.typography.labelLarge,
+        color = if (enabled) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f))
 }
