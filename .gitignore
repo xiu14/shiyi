@@ -30,3 +30,11 @@ design/screenshots/
 
 # 发布用的 APK 副本
 build-out/
+eval/local/.venv/
+eval/local/models/
+eval/local/*.log
+eval/local/__pycache__/
+eval/local/*.npy
+eval/local/results*.json
+eval/local/embedding_rankings.json
+eval/local/original_hashes.json

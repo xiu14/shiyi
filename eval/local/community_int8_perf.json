@@ -1,0 +1,1331 @@
+{
+  "load_ms": 2992.9823640268296,
+  "rss_before_load_bytes": 194404352,
+  "rss_loaded_bytes": 968421376,
+  "rss_current_bytes": 997191680,
+  "rss_peak_bytes": 996728832,
+  "inputs": [
+    {
+      "name": "input_ids",
+      "shape": [
+        "batch_size",
+        "sequence_length"
+      ],
+      "type": "tensor(int64)"
+    },
+    {
+      "name": "attention_mask",
+      "shape": [
+        "batch_size",
+        "total_sequence_length"
+      ],
+      "type": "tensor(int64)"
+    },
+    {
+      "name": "position_ids",
+      "shape": [
+        "batch_size",
+        "sequence_length"
+      ],
+      "type": "tensor(int64)"
+    },
+    {
+      "name": "past_key_values.0.key",
+      "shape": [
+        "batch_size",
+        8,
+        "past_sequence_length",
+        128
+      ],
+      "type": "tensor(float)"
+    },
+    {
+      "name": "past_key_values.0.value",
+      "shape": [
+        "batch_size",
+        8,
+        "past_sequence_length",
+        128
+      ],
+      "type": "tensor(float)"
+    },
+    {
+      "name": "past_key_values.1.key",
+      "shape": [
+        "batch_size",
+        8,
+        "past_sequence_length",
+        128
+      ],
+      "type": "tensor(float)"
+    },
+    {
+      "name": "past_key_values.1.value",
+      "shape": [
+        "batch_size",
+        8,
+        "past_sequence_length",
+        128
+      ],
+      "type": "tensor(float)"
+    },
+    {
+      "name": "past_key_values.2.key",
+      "shape": [
+        "batch_size",
+        8,
+        "past_sequence_length",
+        128
+      ],
+      "type": "tensor(float)"
+    },
+    {
+      "name": "past_key_values.2.value",
+      "shape": [
+        "batch_size",
+        8,
+        "past_sequence_length",
+        128
+      ],
+      "type": "tensor(float)"
+    },
+    {
+      "name": "past_key_values.3.key",
+      "shape": [
+        "batch_size",
+        8,
+        "past_sequence_length",
+        128
+      ],
+      "type": "tensor(float)"
+    },
+    {
+      "name": "past_key_values.3.value",
+      "shape": [
+        "batch_size",
+        8,
+        "past_sequence_length",
+        128
+      ],
+      "type": "tensor(float)"
+    },
+    {
+      "name": "past_key_values.4.key",
+      "shape": [
+        "batch_size",
+        8,
+        "past_sequence_length",
+        128
+      ],
+      "type": "tensor(float)"
+    },
+    {
+      "name": "past_key_values.4.value",
+      "shape": [
+        "batch_size",
+        8,
+        "past_sequence_length",
+        128
+      ],
+      "type": "tensor(float)"
+    },
+    {
+      "name": "past_key_values.5.key",
+      "shape": [
+        "batch_size",
+        8,
+        "past_sequence_length",
+        128
+      ],
+      "type": "tensor(float)"
+    },
+    {
+      "name": "past_key_values.5.value",
+      "shape": [
+        "batch_size",
+        8,
+        "past_sequence_length",
+        128
+      ],
+      "type": "tensor(float)"
+    },
+    {
+      "name": "past_key_values.6.key",
+      "shape": [
+        "batch_size",
+        8,
+        "past_sequence_length",
+        128
+      ],
+      "type": "tensor(float)"
+    },
+    {
+      "name": "past_key_values.6.value",
+      "shape": [
+        "batch_size",
+        8,
+        "past_sequence_length",
+        128
+      ],
+      "type": "tensor(float)"
+    },
+    {
+      "name": "past_key_values.7.key",
+      "shape": [
+        "batch_size",
+        8,
+        "past_sequence_length",
+        128
+      ],
+      "type": "tensor(float)"
+    },
+    {
+      "name": "past_key_values.7.value",
+      "shape": [
+        "batch_size",
+        8,
+        "past_sequence_length",
+        128
+      ],
+      "type": "tensor(float)"
+    },
+    {
+      "name": "past_key_values.8.key",
+      "shape": [
+        "batch_size",
+        8,
+        "past_sequence_length",
+        128
+      ],
+      "type": "tensor(float)"
+    },
+    {
+      "name": "past_key_values.8.value",
+      "shape": [
+        "batch_size",
+        8,
+        "past_sequence_length",
+        128
+      ],
+      "type": "tensor(float)"
+    },
+    {
+      "name": "past_key_values.9.key",
+      "shape": [
+        "batch_size",
+        8,
+        "past_sequence_length",
+        128
+      ],
+      "type": "tensor(float)"
+    },
+    {
+      "name": "past_key_values.9.value",
+      "shape": [
+        "batch_size",
+        8,
+        "past_sequence_length",
+        128
+      ],
+      "type": "tensor(float)"
+    },
+    {
+      "name": "past_key_values.10.key",
+      "shape": [
+        "batch_size",
+        8,
+        "past_sequence_length",
+        128
+      ],
+      "type": "tensor(float)"
+    },
+    {
+      "name": "past_key_values.10.value",
+      "shape": [
+        "batch_size",
+        8,
+        "past_sequence_length",
+        128
+      ],
+      "type": "tensor(float)"
+    },
+    {
+      "name": "past_key_values.11.key",
+      "shape": [
+        "batch_size",
+        8,
+        "past_sequence_length",
+        128
+      ],
+      "type": "tensor(float)"
+    },
+    {
+      "name": "past_key_values.11.value",
+      "shape": [
+        "batch_size",
+        8,
+        "past_sequence_length",
+        128
+      ],
+      "type": "tensor(float)"
+    },
+    {
+      "name": "past_key_values.12.key",
+      "shape": [
+        "batch_size",
+        8,
+        "past_sequence_length",
+        128
+      ],
+      "type": "tensor(float)"
+    },
+    {
+      "name": "past_key_values.12.value",
+      "shape": [
+        "batch_size",
+        8,
+        "past_sequence_length",
+        128
+      ],
+      "type": "tensor(float)"
+    },
+    {
+      "name": "past_key_values.13.key",
+      "shape": [
+        "batch_size",
+        8,
+        "past_sequence_length",
+        128
+      ],
+      "type": "tensor(float)"
+    },
+    {
+      "name": "past_key_values.13.value",
+      "shape": [
+        "batch_size",
+        8,
+        "past_sequence_length",
+        128
+      ],
+      "type": "tensor(float)"
+    },
+    {
+      "name": "past_key_values.14.key",
+      "shape": [
+        "batch_size",
+        8,
+        "past_sequence_length",
+        128
+      ],
+      "type": "tensor(float)"
+    },
+    {
+      "name": "past_key_values.14.value",
+      "shape": [
+        "batch_size",
+        8,
+        "past_sequence_length",
+        128
+      ],
+      "type": "tensor(float)"
+    },
+    {
+      "name": "past_key_values.15.key",
+      "shape": [
+        "batch_size",
+        8,
+        "past_sequence_length",
+        128
+      ],
+      "type": "tensor(float)"
+    },
+    {
+      "name": "past_key_values.15.value",
+      "shape": [
+        "batch_size",
+        8,
+        "past_sequence_length",
+        128
+      ],
+      "type": "tensor(float)"
+    },
+    {
+      "name": "past_key_values.16.key",
+      "shape": [
+        "batch_size",
+        8,
+        "past_sequence_length",
+        128
+      ],
+      "type": "tensor(float)"
+    },
+    {
+      "name": "past_key_values.16.value",
+      "shape": [
+        "batch_size",
+        8,
+        "past_sequence_length",
+        128
+      ],
+      "type": "tensor(float)"
+    },
+    {
+      "name": "past_key_values.17.key",
+      "shape": [
+        "batch_size",
+        8,
+        "past_sequence_length",
+        128
+      ],
+      "type": "tensor(float)"
+    },
+    {
+      "name": "past_key_values.17.value",
+      "shape": [
+        "batch_size",
+        8,
+        "past_sequence_length",
+        128
+      ],
+      "type": "tensor(float)"
+    },
+    {
+      "name": "past_key_values.18.key",
+      "shape": [
+        "batch_size",
+        8,
+        "past_sequence_length",
+        128
+      ],
+      "type": "tensor(float)"
+    },
+    {
+      "name": "past_key_values.18.value",
+      "shape": [
+        "batch_size",
+        8,
+        "past_sequence_length",
+        128
+      ],
+      "type": "tensor(float)"
+    },
+    {
+      "name": "past_key_values.19.key",
+      "shape": [
+        "batch_size",
+        8,
+        "past_sequence_length",
+        128
+      ],
+      "type": "tensor(float)"
+    },
+    {
+      "name": "past_key_values.19.value",
+      "shape": [
+        "batch_size",
+        8,
+        "past_sequence_length",
+        128
+      ],
+      "type": "tensor(float)"
+    },
+    {
+      "name": "past_key_values.20.key",
+      "shape": [
+        "batch_size",
+        8,
+        "past_sequence_length",
+        128
+      ],
+      "type": "tensor(float)"
+    },
+    {
+      "name": "past_key_values.20.value",
+      "shape": [
+        "batch_size",
+        8,
+        "past_sequence_length",
+        128
+      ],
+      "type": "tensor(float)"
+    },
+    {
+      "name": "past_key_values.21.key",
+      "shape": [
+        "batch_size",
+        8,
+        "past_sequence_length",
+        128
+      ],
+      "type": "tensor(float)"
+    },
+    {
+      "name": "past_key_values.21.value",
+      "shape": [
+        "batch_size",
+        8,
+        "past_sequence_length",
+        128
+      ],
+      "type": "tensor(float)"
+    },
+    {
+      "name": "past_key_values.22.key",
+      "shape": [
+        "batch_size",
+        8,
+        "past_sequence_length",
+        128
+      ],
+      "type": "tensor(float)"
+    },
+    {
+      "name": "past_key_values.22.value",
+      "shape": [
+        "batch_size",
+        8,
+        "past_sequence_length",
+        128
+      ],
+      "type": "tensor(float)"
+    },
+    {
+      "name": "past_key_values.23.key",
+      "shape": [
+        "batch_size",
+        8,
+        "past_sequence_length",
+        128
+      ],
+      "type": "tensor(float)"
+    },
+    {
+      "name": "past_key_values.23.value",
+      "shape": [
+        "batch_size",
+        8,
+        "past_sequence_length",
+        128
+      ],
+      "type": "tensor(float)"
+    },
+    {
+      "name": "past_key_values.24.key",
+      "shape": [
+        "batch_size",
+        8,
+        "past_sequence_length",
+        128
+      ],
+      "type": "tensor(float)"
+    },
+    {
+      "name": "past_key_values.24.value",
+      "shape": [
+        "batch_size",
+        8,
+        "past_sequence_length",
+        128
+      ],
+      "type": "tensor(float)"
+    },
+    {
+      "name": "past_key_values.25.key",
+      "shape": [
+        "batch_size",
+        8,
+        "past_sequence_length",
+        128
+      ],
+      "type": "tensor(float)"
+    },
+    {
+      "name": "past_key_values.25.value",
+      "shape": [
+        "batch_size",
+        8,
+        "past_sequence_length",
+        128
+      ],
+      "type": "tensor(float)"
+    },
+    {
+      "name": "past_key_values.26.key",
+      "shape": [
+        "batch_size",
+        8,
+        "past_sequence_length",
+        128
+      ],
+      "type": "tensor(float)"
+    },
+    {
+      "name": "past_key_values.26.value",
+      "shape": [
+        "batch_size",
+        8,
+        "past_sequence_length",
+        128
+      ],
+      "type": "tensor(float)"
+    },
+    {
+      "name": "past_key_values.27.key",
+      "shape": [
+        "batch_size",
+        8,
+        "past_sequence_length",
+        128
+      ],
+      "type": "tensor(float)"
+    },
+    {
+      "name": "past_key_values.27.value",
+      "shape": [
+        "batch_size",
+        8,
+        "past_sequence_length",
+        128
+      ],
+      "type": "tensor(float)"
+    }
+  ],
+  "outputs": [
+    {
+      "name": "last_hidden_state",
+      "shape": [
+        "batch_size",
+        "sequence_length",
+        1024
+      ],
+      "type": "tensor(float)"
+    },
+    {
+      "name": "present.0.key",
+      "shape": [
+        "batch_size",
+        8,
+        "total_sequence_length",
+        128
+      ],
+      "type": "tensor(float)"
+    },
+    {
+      "name": "present.0.value",
+      "shape": [
+        "batch_size",
+        8,
+        "total_sequence_length",
+        128
+      ],
+      "type": "tensor(float)"
+    },
+    {
+      "name": "present.1.key",
+      "shape": [
+        "batch_size",
+        8,
+        "total_sequence_length",
+        128
+      ],
+      "type": "tensor(float)"
+    },
+    {
+      "name": "present.1.value",
+      "shape": [
+        "batch_size",
+        8,
+        "total_sequence_length",
+        128
+      ],
+      "type": "tensor(float)"
+    },
+    {
+      "name": "present.2.key",
+      "shape": [
+        "batch_size",
+        8,
+        "total_sequence_length",
+        128
+      ],
+      "type": "tensor(float)"
+    },
+    {
+      "name": "present.2.value",
+      "shape": [
+        "batch_size",
+        8,
+        "total_sequence_length",
+        128
+      ],
+      "type": "tensor(float)"
+    },
+    {
+      "name": "present.3.key",
+      "shape": [
+        "batch_size",
+        8,
+        "total_sequence_length",
+        128
+      ],
+      "type": "tensor(float)"
+    },
+    {
+      "name": "present.3.value",
+      "shape": [
+        "batch_size",
+        8,
+        "total_sequence_length",
+        128
+      ],
+      "type": "tensor(float)"
+    },
+    {
+      "name": "present.4.key",
+      "shape": [
+        "batch_size",
+        8,
+        "total_sequence_length",
+        128
+      ],
+      "type": "tensor(float)"
+    },
+    {
+      "name": "present.4.value",
+      "shape": [
+        "batch_size",
+        8,
+        "total_sequence_length",
+        128
+      ],
+      "type": "tensor(float)"
+    },
+    {
+      "name": "present.5.key",
+      "shape": [
+        "batch_size",
+        8,
+        "total_sequence_length",
+        128
+      ],
+      "type": "tensor(float)"
+    },
+    {
+      "name": "present.5.value",
+      "shape": [
+        "batch_size",
+        8,
+        "total_sequence_length",
+        128
+      ],
+      "type": "tensor(float)"
+    },
+    {
+      "name": "present.6.key",
+      "shape": [
+        "batch_size",
+        8,
+        "total_sequence_length",
+        128
+      ],
+      "type": "tensor(float)"
+    },
+    {
+      "name": "present.6.value",
+      "shape": [
+        "batch_size",
+        8,
+        "total_sequence_length",
+        128
+      ],
+      "type": "tensor(float)"
+    },
+    {
+      "name": "present.7.key",
+      "shape": [
+        "batch_size",
+        8,
+        "total_sequence_length",
+        128
+      ],
+      "type": "tensor(float)"
+    },
+    {
+      "name": "present.7.value",
+      "shape": [
+        "batch_size",
+        8,
+        "total_sequence_length",
+        128
+      ],
+      "type": "tensor(float)"
+    },
+    {
+      "name": "present.8.key",
+      "shape": [
+        "batch_size",
+        8,
+        "total_sequence_length",
+        128
+      ],
+      "type": "tensor(float)"
+    },
+    {
+      "name": "present.8.value",
+      "shape": [
+        "batch_size",
+        8,
+        "total_sequence_length",
+        128
+      ],
+      "type": "tensor(float)"
+    },
+    {
+      "name": "present.9.key",
+      "shape": [
+        "batch_size",
+        8,
+        "total_sequence_length",
+        128
+      ],
+      "type": "tensor(float)"
+    },
+    {
+      "name": "present.9.value",
+      "shape": [
+        "batch_size",
+        8,
+        "total_sequence_length",
+        128
+      ],
+      "type": "tensor(float)"
+    },
+    {
+      "name": "present.10.key",
+      "shape": [
+        "batch_size",
+        8,
+        "total_sequence_length",
+        128
+      ],
+      "type": "tensor(float)"
+    },
+    {
+      "name": "present.10.value",
+      "shape": [
+        "batch_size",
+        8,
+        "total_sequence_length",
+        128
+      ],
+      "type": "tensor(float)"
+    },
+    {
+      "name": "present.11.key",
+      "shape": [
+        "batch_size",
+        8,
+        "total_sequence_length",
+        128
+      ],
+      "type": "tensor(float)"
+    },
+    {
+      "name": "present.11.value",
+      "shape": [
+        "batch_size",
+        8,
+        "total_sequence_length",
+        128
+      ],
+      "type": "tensor(float)"
+    },
+    {
+      "name": "present.12.key",
+      "shape": [
+        "batch_size",
+        8,
+        "total_sequence_length",
+        128
+      ],
+      "type": "tensor(float)"
+    },
+    {
+      "name": "present.12.value",
+      "shape": [
+        "batch_size",
+        8,
+        "total_sequence_length",
+        128
+      ],
+      "type": "tensor(float)"
+    },
+    {
+      "name": "present.13.key",
+      "shape": [
+        "batch_size",
+        8,
+        "total_sequence_length",
+        128
+      ],
+      "type": "tensor(float)"
+    },
+    {
+      "name": "present.13.value",
+      "shape": [
+        "batch_size",
+        8,
+        "total_sequence_length",
+        128
+      ],
+      "type": "tensor(float)"
+    },
+    {
+      "name": "present.14.key",
+      "shape": [
+        "batch_size",
+        8,
+        "total_sequence_length",
+        128
+      ],
+      "type": "tensor(float)"
+    },
+    {
+      "name": "present.14.value",
+      "shape": [
+        "batch_size",
+        8,
+        "total_sequence_length",
+        128
+      ],
+      "type": "tensor(float)"
+    },
+    {
+      "name": "present.15.key",
+      "shape": [
+        "batch_size",
+        8,
+        "total_sequence_length",
+        128
+      ],
+      "type": "tensor(float)"
+    },
+    {
+      "name": "present.15.value",
+      "shape": [
+        "batch_size",
+        8,
+        "total_sequence_length",
+        128
+      ],
+      "type": "tensor(float)"
+    },
+    {
+      "name": "present.16.key",
+      "shape": [
+        "batch_size",
+        8,
+        "total_sequence_length",
+        128
+      ],
+      "type": "tensor(float)"
+    },
+    {
+      "name": "present.16.value",
+      "shape": [
+        "batch_size",
+        8,
+        "total_sequence_length",
+        128
+      ],
+      "type": "tensor(float)"
+    },
+    {
+      "name": "present.17.key",
+      "shape": [
+        "batch_size",
+        8,
+        "total_sequence_length",
+        128
+      ],
+      "type": "tensor(float)"
+    },
+    {
+      "name": "present.17.value",
+      "shape": [
+        "batch_size",
+        8,
+        "total_sequence_length",
+        128
+      ],
+      "type": "tensor(float)"
+    },
+    {
+      "name": "present.18.key",
+      "shape": [
+        "batch_size",
+        8,
+        "total_sequence_length",
+        128
+      ],
+      "type": "tensor(float)"
+    },
+    {
+      "name": "present.18.value",
+      "shape": [
+        "batch_size",
+        8,
+        "total_sequence_length",
+        128
+      ],
+      "type": "tensor(float)"
+    },
+    {
+      "name": "present.19.key",
+      "shape": [
+        "batch_size",
+        8,
+        "total_sequence_length",
+        128
+      ],
+      "type": "tensor(float)"
+    },
+    {
+      "name": "present.19.value",
+      "shape": [
+        "batch_size",
+        8,
+        "total_sequence_length",
+        128
+      ],
+      "type": "tensor(float)"
+    },
+    {
+      "name": "present.20.key",
+      "shape": [
+        "batch_size",
+        8,
+        "total_sequence_length",
+        128
+      ],
+      "type": "tensor(float)"
+    },
+    {
+      "name": "present.20.value",
+      "shape": [
+        "batch_size",
+        8,
+        "total_sequence_length",
+        128
+      ],
+      "type": "tensor(float)"
+    },
+    {
+      "name": "present.21.key",
+      "shape": [
+        "batch_size",
+        8,
+        "total_sequence_length",
+        128
+      ],
+      "type": "tensor(float)"
+    },
+    {
+      "name": "present.21.value",
+      "shape": [
+        "batch_size",
+        8,
+        "total_sequence_length",
+        128
+      ],
+      "type": "tensor(float)"
+    },
+    {
+      "name": "present.22.key",
+      "shape": [
+        "batch_size",
+        8,
+        "total_sequence_length",
+        128
+      ],
+      "type": "tensor(float)"
+    },
+    {
+      "name": "present.22.value",
+      "shape": [
+        "batch_size",
+        8,
+        "total_sequence_length",
+        128
+      ],
+      "type": "tensor(float)"
+    },
+    {
+      "name": "present.23.key",
+      "shape": [
+        "batch_size",
+        8,
+        "total_sequence_length",
+        128
+      ],
+      "type": "tensor(float)"
+    },
+    {
+      "name": "present.23.value",
+      "shape": [
+        "batch_size",
+        8,
+        "total_sequence_length",
+        128
+      ],
+      "type": "tensor(float)"
+    },
+    {
+      "name": "present.24.key",
+      "shape": [
+        "batch_size",
+        8,
+        "total_sequence_length",
+        128
+      ],
+      "type": "tensor(float)"
+    },
+    {
+      "name": "present.24.value",
+      "shape": [
+        "batch_size",
+        8,
+        "total_sequence_length",
+        128
+      ],
+      "type": "tensor(float)"
+    },
+    {
+      "name": "present.25.key",
+      "shape": [
+        "batch_size",
+        8,
+        "total_sequence_length",
+        128
+      ],
+      "type": "tensor(float)"
+    },
+    {
+      "name": "present.25.value",
+      "shape": [
+        "batch_size",
+        8,
+        "total_sequence_length",
+        128
+      ],
+      "type": "tensor(float)"
+    },
+    {
+      "name": "present.26.key",
+      "shape": [
+        "batch_size",
+        8,
+        "total_sequence_length",
+        128
+      ],
+      "type": "tensor(float)"
+    },
+    {
+      "name": "present.26.value",
+      "shape": [
+        "batch_size",
+        8,
+        "total_sequence_length",
+        128
+      ],
+      "type": "tensor(float)"
+    },
+    {
+      "name": "present.27.key",
+      "shape": [
+        "batch_size",
+        8,
+        "total_sequence_length",
+        128
+      ],
+      "type": "tensor(float)"
+    },
+    {
+      "name": "present.27.value",
+      "shape": [
+        "batch_size",
+        8,
+        "total_sequence_length",
+        128
+      ],
+      "type": "tensor(float)"
+    }
+  ],
+  "yes_token": 9693,
+  "no_token": 2152,
+  "ort_version": "1.31.0",
+  "single_query": {
+    "median_ms": 125.52443402819335,
+    "min_ms": 112.48444695957005,
+    "samples_ms": [
+      112.48444695957005,
+      139.49807593598962,
+      125.52443402819335,
+      140.841691987589,
+      116.87097698450089
+    ]
+  },
+  "token_lengths": [
+    12,
+    14,
+    18,
+    15,
+    7,
+    9,
+    21,
+    6,
+    12,
+    15,
+    19,
+    14,
+    11,
+    11,
+    10,
+    11,
+    12,
+    18,
+    9,
+    15,
+    14,
+    9,
+    16,
+    13,
+    17,
+    16,
+    17,
+    16,
+    12,
+    8,
+    14,
+    13,
+    15,
+    22,
+    16,
+    15,
+    15,
+    11,
+    15,
+    15,
+    17,
+    9,
+    7,
+    8,
+    18,
+    8,
+    14,
+    9,
+    13,
+    12,
+    15,
+    16,
+    6,
+    14,
+    11,
+    8,
+    16,
+    27,
+    9,
+    8,
+    20,
+    11,
+    10,
+    10,
+    15,
+    12,
+    11,
+    11,
+    13,
+    11,
+    11,
+    12,
+    9,
+    12,
+    10,
+    23,
+    14,
+    11,
+    9,
+    20,
+    31,
+    32,
+    32,
+    30,
+    30,
+    29,
+    38,
+    33,
+    31,
+    32,
+    29,
+    30,
+    29,
+    30,
+    32,
+    30,
+    31,
+    30,
+    31,
+    30,
+    32,
+    33,
+    35,
+    30,
+    33,
+    31,
+    30,
+    37,
+    32,
+    29,
+    30,
+    28,
+    31,
+    29,
+    31,
+    31,
+    30,
+    30,
+    31,
+    29,
+    34,
+    29,
+    31,
+    31,
+    30,
+    29,
+    31,
+    32,
+    32,
+    31,
+    30,
+    29,
+    30,
+    32,
+    31,
+    30,
+    29,
+    31,
+    32,
+    31,
+    29,
+    30,
+    29,
+    32,
+    30
+  ],
+  "batch_vs_single_cosines": [
+    0.9438701868057251,
+    0.9231629371643066
+  ],
+  "tokenizer_eos": "<|im_end|>",
+  "automatic_eos": false
+}

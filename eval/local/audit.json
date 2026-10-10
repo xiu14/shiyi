@@ -1,0 +1,109 @@
+{
+  "python": "3.12.3",
+  "platform": "Linux-6.8.0-142-generic-x86_64-with-glibc2.39",
+  "embedding": {
+    "embedding_qdrant": {
+      "official_matching_items": 145,
+      "total": 145,
+      "end_token_id": 151643,
+      "end_token": "<|endoftext|>",
+      "no_special_tokens_last_id": 1773
+    },
+    "embedding_community": {
+      "official_matching_items": 145,
+      "total": 145,
+      "end_token_id": 151643,
+      "end_token": "<|endoftext|>",
+      "no_special_tokens_last_id": 1773
+    }
+  },
+  "reranker": {
+    "official_matching_items": 67,
+    "total": 67,
+    "yes_id": 9693,
+    "no_id": 2152,
+    "prefix_tokens": [
+      151644,
+      8948,
+      198,
+      60256,
+      3425,
+      279,
+      11789,
+      20027,
+      279,
+      8502,
+      3118,
+      389,
+      279,
+      11361,
+      323,
+      279,
+      758,
+      1235,
+      3897,
+      13,
+      7036,
+      429,
+      279,
+      4226,
+      646,
+      1172,
+      387,
+      330,
+      9693,
+      1,
+      476,
+      330,
+      2152,
+      3263,
+      151645,
+      198,
+      151644,
+      872,
+      198
+    ],
+    "suffix_tokens": [
+      151645,
+      198,
+      151644,
+      77091,
+      198,
+      151667,
+      271,
+      151668,
+      271
+    ],
+    "instruction_default": "Given a web search query, retrieve relevant passages that answer the query",
+    "instruction_personal": "Given a user's question, retrieve personal memories that directly answer it. The person, relationship, object, and requested fact must match; related topics alone are not relevant."
+  },
+  "existing_eval_files_unchanged": 3721,
+  "source_changed": [],
+  "model_sha256_matches_hf_lfs": [
+    {
+      "repo": "Qdrant/Qwen3-Embedding-0.6B-onnx",
+      "file": "onnx/model_quantized.onnx",
+      "sha256": "b39d0623bfc7d2dfc2dcc0d32152c5c5b8d61e9e74679e8222dcce5cf32486b9"
+    },
+    {
+      "repo": "onnx-community/Qwen3-Embedding-0.6B-ONNX",
+      "file": "onnx/model_int8.onnx",
+      "sha256": "6d0ea863f78b4a84afa3c7fcba1ec341572b5e28121aef77b7092b1dfdf679c7"
+    },
+    {
+      "repo": "onnx-community/Qwen3-Embedding-0.6B-ONNX",
+      "file": "onnx/model_q4.onnx",
+      "sha256": "8be554b37368134c3f38613c6f6ad0b7bb5f3a6465ab87574dbc0dcf24daa428"
+    },
+    {
+      "repo": "onnx-community/Qwen3-Reranker-0.6B-ONNX",
+      "file": "onnx/model_q4.onnx",
+      "sha256": "787193952a9aa58374381ec7647b160ac6c200a386dbfc3bc998a3c458081330"
+    },
+    {
+      "repo": "onnx-community/Qwen3-Reranker-0.6B-ONNX",
+      "file": "onnx/model_quantized.onnx",
+      "sha256": "c9428382bb48bb31e01a6034647c86d6270761781735cafbf6d5cb4a396d0450"
+    }
+  ]
+}
