@@ -152,7 +152,7 @@ internal class InMemoryMessageStore : MessageStore {
 }
 
 internal class FakeSettings : SettingsRepository {
-    override val settings = MutableStateFlow(AppSettings(chatModel = "测试模型"))
+    override val settings = MutableStateFlow(AppSettings(chatModel = "测试模型", retrieval = Retrieval.CLOUD))
     override suspend fun current() = settings.value
     override suspend fun update(transform: (AppSettings) -> AppSettings) { settings.value = transform(settings.value) }
     override suspend fun chatKey(): String? = null

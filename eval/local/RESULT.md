@@ -34,3 +34,13 @@ Codex 按 [TASK.md](TASK.md) 执行，在正式复算的最后阶段（社区 q4
 - 向量分词器会自动追加 `<|endoftext|>`（151643），不能漏也不能重复追加；不要用 `eos_token`（`<|im_end|>`）判断。
 - 重排模板见 `common.py` 的 PREFIX / SUFFIX，yes=9693、no=2152，分数取两者 softmax 中的 yes。
 - 首次需下载约 2.1 GB 模型。
+
+## 手机实现的校准（calibrate_device.py）
+
+App 实际做法：Qdrant int8 向量召回后只取前 10 条，用改造过的重排图 `model_q4_yesno.onnx`（[export_reranker.py](export_reranker.py)：lm_head 前只取最后一个位置，只输出 [no, yes]）逐条打分。
+
+- 改造图与原 q4 图逐条打分最大差 2.8e-17；逐条打分与 4 条一批最大差 0.050。
+- 65 题：Hit@1 0.980、Recall@5 0.983、拒答 AUC 0.932，与上表一致。
+- 阈值：直接拒答 0.002（有答案题最低 top1 分 0.0028，无误拒），相关 0.15（有答案 91.8% 标为相关，无答案 87.5% 低于它）。
+- 服务器每条 0.44 s（原图 0.52 s）；App 推理代码在 JVM 上实测：查询向量 1.0 s，重排 10 条 5.3 s。
+- Kotlin 分词器与 Python tokenizers 在 27 条样本上逐 token 一致；JVM 上向量余弦 > 0.9999、重排分数差 < 1e-4（`LocalRuntimeTest`）。

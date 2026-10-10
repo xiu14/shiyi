@@ -53,6 +53,7 @@ fun ShiyiNavHost(deps: UiDeps) {
         pullModels = vm::pullModels, probe = vm::probe, reindex = vm::reindex,
         exportBackup = { exportLauncher.launch("shiyi-backup-${state.now.format(DateTimeFormatter.ofPattern("yyyyMMdd"))}.json") },
         importBackup = { importLauncher.launch(arrayOf("application/json")) },
+        installModels = vm::installModels,
     )
     Scaffold(containerColor = MaterialTheme.colorScheme.background,
         contentWindowInsets = WindowInsets.statusBars,

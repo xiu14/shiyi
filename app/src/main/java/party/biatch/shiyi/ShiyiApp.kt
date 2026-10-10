@@ -5,6 +5,10 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.filter
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.stateIn
 import party.biatch.shiyi.data.RoomMemoryStore
@@ -17,6 +21,9 @@ import party.biatch.shiyi.domain.AppSettings
 import party.biatch.shiyi.domain.ChatEngine
 import party.biatch.shiyi.domain.DataMaintenance
 import party.biatch.shiyi.domain.EmbeddingProvider
+import party.biatch.shiyi.domain.LocalModelState
+import party.biatch.shiyi.domain.LocalModels
+import party.biatch.shiyi.domain.Retrieval
 import party.biatch.shiyi.domain.MemoryStore
 import party.biatch.shiyi.domain.MessageStore
 import party.biatch.shiyi.domain.NoOpReminderScheduler
@@ -24,6 +31,10 @@ import party.biatch.shiyi.domain.RerankProvider
 import party.biatch.shiyi.domain.SettingsRepository
 import party.biatch.shiyi.domain.TimeSource
 import party.biatch.shiyi.engine.DefaultChatEngine
+import party.biatch.shiyi.local.BundledModels
+import party.biatch.shiyi.local.LocalEmbeddingProvider
+import party.biatch.shiyi.local.LocalRerankProvider
+import party.biatch.shiyi.local.LocalRuntime
 import party.biatch.shiyi.net.Endpoint
 import party.biatch.shiyi.net.OpenAiChatProvider
 import party.biatch.shiyi.net.SiliconFlowEmbeddingProvider
@@ -39,6 +50,12 @@ class ShiyiApp : Application() {
     override fun onCreate() {
         super.onCreate()
         container = AppContainer(this)
+    }
+
+    override fun onTrimMemory(level: Int) {
+        super.onTrimMemory(level)
+        // 进入后台且系统内存紧张时释放约 2.6 GB 的模型内存，下次提问重新加载
+        if (level >= TRIM_MEMORY_MODERATE) container.releaseLocalModels()
     }
 }
 
@@ -58,11 +75,29 @@ class AppContainer(app: Application) : UiDeps {
     private val chat = OpenAiChatProvider({ Endpoint(settings.current().chatBaseUrl, settings.chatKey()) })
     private val siliconEndpoint = suspend { Endpoint(settings.current().siliconBaseUrl, settings.siliconKey()) }
 
+    private val bundled = BundledModels(app, scope)
+    override val localModels: LocalModels = bundled
+    private val runtime = LocalRuntime(bundled.dir)
+    private val localEmbedding = LocalEmbeddingProvider(runtime)
+    private val localRerank = LocalRerankProvider(runtime)
+
+    init {
+        // 模型就绪且选择本机运行时预加载，避免第一次提问等十几秒
+        scope.launch {
+            combine(bundled.state, snapshot) { models, config -> models == LocalModelState.Ready && config.retrieval == Retrieval.LOCAL }
+                .distinctUntilChanged().filter { it }
+                .collect { runCatching { runtime.warmUp() } }
+        }
+    }
+
+    fun releaseLocalModels() { scope.launch { runtime.release() } }
+
     private var embeddingCache: EmbeddingProvider? = null
     private var rerankCache: RerankProvider? = null
 
     override val embedding: () -> EmbeddingProvider = {
         synchronized(this) {
+            if (snapshot.value.retrieval == Retrieval.LOCAL) return@synchronized localEmbedding
             val model = snapshot.value.embedModel
             embeddingCache?.takeIf { it.modelId == model }
                 ?: SiliconFlowEmbeddingProvider(model, siliconEndpoint).also { embeddingCache = it }
@@ -72,6 +107,7 @@ class AppContainer(app: Application) : UiDeps {
     private var rerankModel: String? = null
     private val rerank: () -> RerankProvider = {
         synchronized(this) {
+            if (snapshot.value.retrieval == Retrieval.LOCAL) return@synchronized localRerank
             val model = snapshot.value.rerankModel
             rerankCache?.takeIf { rerankModel == model }
                 ?: SiliconFlowRerankProvider(model, siliconEndpoint).also { rerankCache = it; rerankModel = model }

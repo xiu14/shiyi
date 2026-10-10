@@ -9,6 +9,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import java.io.IOException
 import party.biatch.shiyi.domain.AppSettings
+import party.biatch.shiyi.domain.Retrieval
 import party.biatch.shiyi.domain.SettingsRepository
 
 private val Context.shiyiSettings by preferencesDataStore(name = "settings")
@@ -32,11 +33,14 @@ class DataStoreSettingsRepository(
             prefs[CHAT_BASE_URL] = value.chatBaseUrl
             prefs[CHAT_MODEL] = value.chatModel
             prefs[CHAT_MODELS] = value.chatModels.joinToString("\n")
+            prefs[RETRIEVAL] = value.retrieval.name
             prefs[SILICON_BASE_URL] = value.siliconBaseUrl
             prefs[EMBED_MODEL] = value.embedModel
             prefs[RERANK_MODEL] = value.rerankModel
             prefs[RELEVANCE] = value.relevanceThreshold
             prefs[REJECT] = value.rejectThreshold
+            prefs[LOCAL_RELEVANCE] = value.localRelevanceThreshold
+            prefs[LOCAL_REJECT] = value.localRejectThreshold
             prefs[DAY_BEFORE_AT] = value.remindDayBeforeAt
             prefs[HOUR_BEFORE] = value.remindHourBefore
             prefs[DAY_BEFORE] = value.remindDayBefore
@@ -67,11 +71,14 @@ class DataStoreSettingsRepository(
             chatBaseUrl = prefs[CHAT_BASE_URL] ?: defaults.chatBaseUrl,
             chatModel = prefs[CHAT_MODEL] ?: defaults.chatModel,
             chatModels = prefs[CHAT_MODELS]?.split('\n')?.filter { it.isNotEmpty() } ?: defaults.chatModels,
+            retrieval = prefs[RETRIEVAL]?.let { name -> Retrieval.entries.firstOrNull { it.name == name } } ?: defaults.retrieval,
             siliconBaseUrl = prefs[SILICON_BASE_URL] ?: defaults.siliconBaseUrl,
             embedModel = prefs[EMBED_MODEL] ?: defaults.embedModel,
             rerankModel = prefs[RERANK_MODEL] ?: defaults.rerankModel,
             relevanceThreshold = prefs[RELEVANCE] ?: defaults.relevanceThreshold,
             rejectThreshold = prefs[REJECT] ?: defaults.rejectThreshold,
+            localRelevanceThreshold = prefs[LOCAL_RELEVANCE] ?: defaults.localRelevanceThreshold,
+            localRejectThreshold = prefs[LOCAL_REJECT] ?: defaults.localRejectThreshold,
             remindDayBeforeAt = prefs[DAY_BEFORE_AT] ?: defaults.remindDayBeforeAt,
             remindHourBefore = prefs[HOUR_BEFORE] ?: defaults.remindHourBefore,
             remindDayBefore = prefs[DAY_BEFORE] ?: defaults.remindDayBefore,
@@ -82,11 +89,14 @@ class DataStoreSettingsRepository(
         val CHAT_BASE_URL = stringPreferencesKey("chatBaseUrl")
         val CHAT_MODEL = stringPreferencesKey("chatModel")
         val CHAT_MODELS = stringPreferencesKey("chatModels")
+        val RETRIEVAL = stringPreferencesKey("retrieval")
         val SILICON_BASE_URL = stringPreferencesKey("siliconBaseUrl")
         val EMBED_MODEL = stringPreferencesKey("embedModel")
         val RERANK_MODEL = stringPreferencesKey("rerankModel")
         val RELEVANCE = doublePreferencesKey("relevanceThreshold")
         val REJECT = doublePreferencesKey("rejectThreshold")
+        val LOCAL_RELEVANCE = doublePreferencesKey("localRelevanceThreshold")
+        val LOCAL_REJECT = doublePreferencesKey("localRejectThreshold")
         val DAY_BEFORE_AT = stringPreferencesKey("remindDayBeforeAt")
         val HOUR_BEFORE = booleanPreferencesKey("remindHourBefore")
         val DAY_BEFORE = booleanPreferencesKey("remindDayBefore")

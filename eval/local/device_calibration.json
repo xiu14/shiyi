@@ -1,0 +1,158 @@
+{
+  "setup": "qdrant_int8 recall top10 → model_q4_yesno.onnx batch1, default instruction",
+  "yesno_vs_original_max_diff": 2.7755575615628914e-17,
+  "batch1_vs_batch4_max_diff": 0.05045956917641803,
+  "metrics": {
+    "Hit@1": 0.9795918367346939,
+    "Recall@5": 0.9829931972789115,
+    "All@5": 0.9591836734693877,
+    "MRR": 0.9897959183673469,
+    "拒答AUC": 0.9323979591836735,
+    "最佳阈值": 0.19489535592997242,
+    "平衡准确率": 0.8966836734693877,
+    "阈值下召回": 0.9183673469387755,
+    "阈值下拒答": 0.875,
+    "正例top1分(中位)": 0.9891963599315089,
+    "负例top1分(中位)": 0.014968828216641542
+  },
+  "lowest_answerable_top1": [
+    0.002810273390174825,
+    0.03168687546255291,
+    0.03604949420094704,
+    0.04529142804987224,
+    0.19489535592997242
+  ],
+  "grid": [
+    {
+      "threshold": 0.001,
+      "answerable_kept": 1.0,
+      "unanswerable_rejected": 0.125
+    },
+    {
+      "threshold": 0.002,
+      "answerable_kept": 1.0,
+      "unanswerable_rejected": 0.1875
+    },
+    {
+      "threshold": 0.005,
+      "answerable_kept": 0.9795918367346939,
+      "unanswerable_rejected": 0.25
+    },
+    {
+      "threshold": 0.01,
+      "answerable_kept": 0.9795918367346939,
+      "unanswerable_rejected": 0.375
+    },
+    {
+      "threshold": 0.02,
+      "answerable_kept": 0.9795918367346939,
+      "unanswerable_rejected": 0.5625
+    },
+    {
+      "threshold": 0.05,
+      "answerable_kept": 0.9183673469387755,
+      "unanswerable_rejected": 0.6875
+    },
+    {
+      "threshold": 0.1,
+      "answerable_kept": 0.9183673469387755,
+      "unanswerable_rejected": 0.875
+    },
+    {
+      "threshold": 0.15,
+      "answerable_kept": 0.9183673469387755,
+      "unanswerable_rejected": 0.875
+    },
+    {
+      "threshold": 0.2,
+      "answerable_kept": 0.8979591836734694,
+      "unanswerable_rejected": 0.875
+    },
+    {
+      "threshold": 0.25,
+      "answerable_kept": 0.8979591836734694,
+      "unanswerable_rejected": 0.875
+    },
+    {
+      "threshold": 0.3,
+      "answerable_kept": 0.8571428571428571,
+      "unanswerable_rejected": 0.875
+    },
+    {
+      "threshold": 0.35,
+      "answerable_kept": 0.8571428571428571,
+      "unanswerable_rejected": 0.875
+    },
+    {
+      "threshold": 0.4,
+      "answerable_kept": 0.8367346938775511,
+      "unanswerable_rejected": 0.875
+    }
+  ],
+  "per_item_ms_median": 440.3781784931198,
+  "original_per_item_ms": 517.6285060006194,
+  "errors": [
+    {
+      "q": "帮我点外卖要注意什么口味？",
+      "gold": [
+        "m08",
+        "m77"
+      ],
+      "top1": "m77",
+      "score": 0.1949,
+      "memory": "用户能吃辣但不能太辣，微辣刚好。"
+    },
+    {
+      "q": "我接下来有哪些安排？",
+      "gold": [
+        "m34",
+        "m35",
+        "m36"
+      ],
+      "top1": "m75",
+      "score": 0.036,
+      "memory": "用户每周日晚上和妈妈视频通话。"
+    },
+    {
+      "q": "我平时怎么去上班？",
+      "gold": [
+        "m79"
+      ],
+      "top1": "m79",
+      "score": 0.0453,
+      "memory": "用户上下班坐地铁9号线。"
+    },
+    {
+      "q": "聚餐能给我倒杯酒吗？",
+      "gold": [
+        "m65"
+      ],
+      "top1": "m65",
+      "score": 0.0028,
+      "memory": "用户酒精过敏，喝酒会起红疹，所以不喝酒。"
+    },
+    {
+      "q": "我是做什么工作的？",
+      "gold": [
+        "m04"
+      ],
+      "top1": "m04",
+      "score": 0.0317,
+      "memory": "用户在一家游戏公司做后端工程师，主要写Go。"
+    },
+    {
+      "q": "我女朋友生日是哪天？",
+      "gold": [],
+      "top1": "m70",
+      "score": 0.6147,
+      "memory": "用户妈妈的生日是3月8日。"
+    },
+    {
+      "q": "我奶奶住在哪里？",
+      "gold": [],
+      "top1": "m49",
+      "score": 0.987,
+      "memory": "用户的外婆住在绍兴，用户每年清明回去扫墓。"
+    }
+  ]
+}

@@ -99,7 +99,7 @@ class ShiyiViewModelTest {
         val deps = FakeDeps()
         val vm = vm(deps)
         runCurrent()
-        vm.updateSettings { it.copy(embedModel = "new-model") }
+        vm.updateSettings { it.copy(retrieval = Retrieval.CLOUD, embedModel = "new-model") }
         runCurrent()
         assertTrue(vm.state.value.needsReindex)
         vm.reindex()
@@ -146,6 +146,10 @@ private class FakeDeps : UiDeps {
     override val settings = FakeSettings()
     val provider = FakeEmbedding()
     override val embedding: () -> EmbeddingProvider = { provider }
+    override val localModels = object : LocalModels {
+        override val state = MutableStateFlow<LocalModelState>(LocalModelState.Ready)
+        override fun install() = Unit
+    }
     override val maintenance = object : DataMaintenance {
         override suspend fun reindex(onProgress: (Int, Int) -> Unit) { onProgress(0, 1); onProgress(1, 1) }
         override suspend fun export(out: OutputStream) { out.write(1) }

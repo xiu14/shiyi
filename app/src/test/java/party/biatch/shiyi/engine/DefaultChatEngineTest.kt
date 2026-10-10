@@ -23,6 +23,25 @@ class DefaultChatEngineTest {
     )
     private fun error(kind: ProviderException.Kind = ProviderException.Kind.NETWORK) = ProviderException("测试失败", kind)
 
+    @Test fun localRetrievalUsesLocalThresholds() = runTest {
+        settings.settings.value = settings.settings.value.copy(retrieval = Retrieval.LOCAL)
+        memories.seed()
+        // 0.019 在硅基流动阈值（0.02）下会直接拒答，本地阈值（0.002）下仍交给对话模型
+        rerank.hits = listOf(RerankHit(0, 0.019))
+        engine().handle("我能喝酒吗？").toList()
+        assertEquals(1, chat.streamRequests.size)
+        assertFalse(messages.assistant().meta.noRecord)
+    }
+
+    @Test fun localRetrievalRejectsBelowLocalThreshold() = runTest {
+        settings.settings.value = settings.settings.value.copy(retrieval = Retrieval.LOCAL)
+        memories.seed()
+        rerank.hits = listOf(RerankHit(0, 0.001))
+        engine().handle("我能喝酒吗？").toList()
+        assertTrue(chat.streamRequests.isEmpty())
+        assertTrue(messages.assistant().meta.noRecord)
+    }
+
     @Test fun lowRerankScoreRejectsWithoutStreamingAndPersistsModel() = runTest {
         memories.seed()
         rerank.hits = listOf(RerankHit(0, 0.019))

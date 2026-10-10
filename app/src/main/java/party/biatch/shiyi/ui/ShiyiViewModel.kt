@@ -31,6 +31,7 @@ data class UiState(
     val editBusy: Boolean = false,
     val editError: String? = null,
     val citation: Pair<Citation, Memory?>? = null,
+    val localModels: LocalModelState = LocalModelState.Missing,
 )
 
 /** Callback defaults let previews render the same screens without repositories. */
@@ -51,6 +52,7 @@ data class UiActions(
     val reindex: () -> Unit = {},
     val exportBackup: () -> Unit = {},
     val importBackup: () -> Unit = {},
+    val installModels: () -> Unit = {},
 )
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -65,6 +67,7 @@ class ShiyiViewModel(private val deps: UiDeps, private val workDispatcher: Corou
         viewModelScope.launch { deps.memories.observeActive().collect { value -> mutable.update { it.copy(memories = value) } } }
         viewModelScope.launch { deps.memories.observeReplacedIds().collect { value -> mutable.update { it.copy(replacedIds = value) } } }
         viewModelScope.launch { deps.settings.settings.collect { value -> mutable.update { it.copy(settings = value) } } }
+        viewModelScope.launch { deps.localModels.state.collect { value -> mutable.update { it.copy(localModels = value) } } }
         viewModelScope.launch {
             flow { while (currentCoroutineContext().isActive) { emit(deps.time.now()); delay(60_000) } }
                 .onEach { now -> mutable.update { it.copy(now = now) } }
@@ -107,9 +110,10 @@ class ShiyiViewModel(private val deps: UiDeps, private val workDispatcher: Corou
 
     fun updateSettings(transform: (AppSettings) -> AppSettings) = operation {
         deps.settings.update { old -> transform(old).also { new ->
-            if (new.embedModel != old.embedModel) mutable.update { it.copy(needsReindex = true) }
+            if (new.activeEmbedModel != old.activeEmbedModel) mutable.update { it.copy(needsReindex = true) }
         } }
     }
+    fun installModels() = deps.localModels.install()
     fun undo(id: Long) = operation { deps.engine.undo(id) }
     fun pin(memory: Memory) = operation { deps.memories.setPinned(memory.id, !memory.pinned) }
     fun delete(id: Long) = operation { deps.memories.deactivate(id) }

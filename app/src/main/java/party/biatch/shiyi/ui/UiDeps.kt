@@ -10,4 +10,5 @@ interface UiDeps {
     val maintenance: DataMaintenance
     val embedding: () -> EmbeddingProvider
     val time: TimeSource
+    val localModels: LocalModels
 }

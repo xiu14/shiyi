@@ -23,6 +23,7 @@ internal val PreviewState = UiState(
     now = PreviewNow, memories = PreviewMemories, replacedIds = setOf(4),
     settings = AppSettings(chatBaseUrl = "https://api.example.com/v1", chatModel = "claude-sonnet-5-5", chatModels = listOf("claude-sonnet-5-5", "gpt-5.6-sol", "deepseek-v4", "qwen3.5-max")),
     chatKeyMask = "sk-••••3f2a", siliconKeyMask = "sk-••••1a2b", siliconStatus = "● 已连接 · 142 ms", reindexProgress = "128 / 128",
+    localModels = LocalModelState.Ready,
     messages = listOf(
         ChatMessage(1, Role.USER, "我下周六（10月17日）下午三点要去看牙医，在徐汇那家。", stamp(10, 10), MessageMeta()),
         ChatMessage(2, Role.ASSISTANT, "好的，我已经帮你记下了。", stamp(10, 10), MessageMeta(remembered = listOf(RememberedItem(3, "牙医复诊", MemoryCategory.EVENT, eventId = 1, eventStartAt = stamp(10, 17, 15), eventLocation = "徐汇", remindAt = listOf(stamp(10, 16, 20)))))),

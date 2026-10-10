@@ -39,7 +39,7 @@ class ScreenshotTest {
     @Test fun chat() { shot("01-chat", false) { ChatScreen(PreviewState) }; shot("01-chat", true) { ChatScreen(PreviewState) } }
     @Test fun memory() { shot("03-memory", false) { MemoryScreen(PreviewState) } }
     @Test fun schedule() { shot("04-schedule", false) { ScheduleScreen(PreviewState) } }
-    @Test fun settings() { shot("05-settings", false) { SettingsScreen(PreviewState) } }
+    @Test fun settings() { shot("05-settings", false) { SettingsScreen(PreviewState) }; shot("05-settings", true) { SettingsScreen(PreviewState) } }
 
     @Test fun aboutCard() = shot("06-about", false) {
         Box(Modifier.padding(24.dp)) { AboutCard(UpdateUiState(currentVersion = "0.1.0"), {}, {}) }

@@ -1,9 +1,34 @@
+import java.nio.file.Files
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
     id("org.jetbrains.kotlin.plugin.compose")
     id("org.jetbrains.kotlin.plugin.serialization")
     id("com.google.devtools.ksp")
+}
+
+val bundleModels = providers.gradleProperty("shiyi.bundleModels").map(String::toBoolean).getOrElse(false)
+val modelAssets = layout.buildDirectory.dir("generated/model-assets")
+
+/** 把 eval/local/models 里的模型硬链接成 assets/models/<名称>，避免再复制 2 GB。 */
+val prepareModelAssets by tasks.registering {
+    val sources = mapOf(
+        "vocab.json" to "embedding_qdrant/vocab.json",
+        "merges.txt" to "embedding_qdrant/merges.txt",
+        "embedding.onnx" to "embedding_qdrant/onnx/model_quantized.onnx",
+        "reranker.onnx" to "reranker/onnx/model_q4_yesno.onnx",
+    )
+    val root = rootProject.file("eval/local/models")
+    val out = modelAssets.map { it.dir("models").asFile }
+    sources.values.forEach { inputs.file(File(root, it)) }
+    outputs.dir(out)
+    doLast {
+        val dir = out.get().apply { deleteRecursively(); mkdirs() }
+        sources.forEach { (name, source) ->
+            Files.createLink(File(dir, name).toPath(), File(root, source).toPath())
+        }
+    }
 }
 
 android {
@@ -14,9 +39,16 @@ android {
         applicationId = "party.biatch.shiyi"
         minSdk = 26
         targetSdk = 36
-        versionCode = 1
-        versionName = "0.1.0"
+        versionCode = 2
+        versionName = "0.2.0"
+        // 只打 64 位 ARM，onnxruntime 原生库每种 ABI 约 15 MB
+        ndk { abiFilters += "arm64-v8a" }
     }
+
+    // 带模型的完整安装包：./gradlew :app:assembleDebug -Pshiyi.bundleModels=true
+    if (bundleModels) sourceSets["main"].assets.srcDir(modelAssets)
+    // 模型必须不压缩存放，否则 2 GB 的资源解压读取很慢
+    androidResources { noCompress += listOf("onnx", "json", "txt") }
 
     buildTypes {
         release {
@@ -36,6 +68,13 @@ android {
         unitTests.isIncludeAndroidResources = true
         unitTests.all { it.systemProperty("roborazzi.test.record", "true") }
     }
+}
+
+if (bundleModels) tasks.matching { it.name.startsWith("merge") && it.name.endsWith("Assets") }.configureEach { dependsOn(prepareModelAssets) }
+
+// 单元测试在 JVM 上跑：换成桌面版 onnxruntime（同一套 Java API），Android 版不进测试运行时
+configurations.matching { it.name.endsWith("UnitTestRuntimeClasspath") }.configureEach {
+    exclude(group = "com.microsoft.onnxruntime", module = "onnxruntime-android")
 }
 
 ksp {
@@ -61,9 +100,11 @@ dependencies {
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0")
     implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.7.3")
+    implementation("com.microsoft.onnxruntime:onnxruntime-android:1.30.0")
     debugImplementation("androidx.compose.ui:ui-tooling")
 
     testImplementation("junit:junit:4.13.2")
+    testImplementation("com.microsoft.onnxruntime:onnxruntime:1.30.0")
     testImplementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:1.9.0")
     testImplementation("com.squareup.okhttp3:mockwebserver:4.12.0")
     testImplementation(composeBom)

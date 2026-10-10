@@ -14,6 +14,9 @@ import androidx.compose.ui.text.input.*
 import androidx.compose.ui.unit.dp
 import java.util.Locale
 import kotlin.math.round
+import party.biatch.shiyi.domain.LocalModelState
+import party.biatch.shiyi.domain.Retrieval
+import party.biatch.shiyi.domain.activeRelevanceThreshold
 
 private val EmbedModels = listOf("Qwen/Qwen3-Embedding-0.6B", "Qwen/Qwen3-Embedding-4B", "Qwen/Qwen3-Embedding-8B")
 private val RerankModels = listOf("Qwen/Qwen3-Reranker-0.6B", "Qwen/Qwen3-Reranker-4B")
@@ -24,7 +27,8 @@ fun SettingsScreen(state: UiState, actions: UiActions = UiActions(), footer: @Co
     var modelDialog by remember { mutableStateOf<Boolean?>(null) }
     var timeDialog by remember { mutableStateOf(false) }
     var baseUrl by rememberSaveable(state.settings.chatBaseUrl) { mutableStateOf(state.settings.chatBaseUrl) }
-    var threshold by remember(state.settings.relevanceThreshold) { mutableFloatStateOf(state.settings.relevanceThreshold.toFloat()) }
+    val activeThreshold = state.settings.activeRelevanceThreshold
+    var threshold by remember(activeThreshold) { mutableFloatStateOf(activeThreshold.toFloat()) }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 24.dp).padding(bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         PageTitle("设置")
         PaperCard(Modifier.fillMaxWidth()) {
@@ -46,24 +50,39 @@ fun SettingsScreen(state: UiState, actions: UiActions = UiActions(), footer: @Co
             if (state.settings.chatModels.isEmpty()) MutedText("填写地址和 Key 后拉取模型。", small = true)
         }
         PaperCard(Modifier.fillMaxWidth()) {
-            SectionHeading("向量与重排", "硅基流动")
-            KeyField(state.siliconKeyMask, enabled = !state.busy) { keyDialog = false }
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                state.siliconStatus?.let { Text(it, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.secondary, modifier = Modifier.weight(1f)) }
-                TextButton(onClick = actions.probe, enabled = !state.busy) { Text("测试连接") }
+            val local = state.settings.retrieval == Retrieval.LOCAL
+            SectionHeading("向量与重排", if (local) "本机" else "硅基流动")
+            SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+                listOf(Retrieval.LOCAL to "本机运行", Retrieval.CLOUD to "硅基流动").forEachIndexed { index, (mode, label) ->
+                    SegmentedButton(selected = state.settings.retrieval == mode, enabled = !state.busy,
+                        onClick = { actions.updateSettings { it.copy(retrieval = mode) } },
+                        shape = SegmentedButtonDefaults.itemShape(index, 2)) { Text(label) }
+                }
             }
-            HorizontalDivider(thickness = 0.5.dp)
-            ModelSelector("向量模型", state.settings.embedModel, enabled = !state.busy) { modelDialog = true }
+            if (local) {
+                LocalModelStatus(state.localModels, actions.installModels)
+            } else {
+                KeyField(state.siliconKeyMask, enabled = !state.busy) { keyDialog = false }
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                    state.siliconStatus?.let { Text(it, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.secondary, modifier = Modifier.weight(1f)) }
+                    TextButton(onClick = actions.probe, enabled = !state.busy) { Text("测试连接") }
+                }
+                HorizontalDivider(thickness = 0.5.dp)
+                ModelSelector("向量模型", state.settings.embedModel, enabled = !state.busy) { modelDialog = true }
+                HorizontalDivider(thickness = 0.5.dp)
+                ModelSelector("重排模型", state.settings.rerankModel, enabled = !state.busy) { modelDialog = false }
+            }
             if (state.needsReindex) Text("需要重建索引", color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.labelMedium)
-            HorizontalDivider(thickness = 0.5.dp)
-            ModelSelector("重排模型", state.settings.rerankModel, enabled = !state.busy) { modelDialog = false }
             HorizontalDivider(thickness = 0.5.dp)
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                 MutedText("相关度阈值")
                 Text(String.format(Locale.ROOT, "%.2f", threshold), style = MaterialTheme.typography.bodyMedium)
             }
             Slider(value = threshold, onValueChange = { threshold = it }, valueRange = 0.1f..0.9f, steps = 15, enabled = !state.busy,
-                onValueChangeFinished = { val value = round(threshold * 20f).toDouble() / 20.0; actions.updateSettings { it.copy(relevanceThreshold = value) } })
+                onValueChangeFinished = {
+                    val value = round(threshold * 20f).toDouble() / 20.0
+                    actions.updateSettings { if (it.retrieval == Retrieval.LOCAL) it.copy(localRelevanceThreshold = value) else it.copy(relevanceThreshold = value) }
+                })
         }
         PaperCard(Modifier.fillMaxWidth()) {
             SectionHeading("数据")
@@ -124,6 +143,26 @@ fun SettingsScreen(state: UiState, actions: UiActions = UiActions(), footer: @Co
             OutlinedTextField(time, { time = it }, label = { Text("HH:mm") }, singleLine = true, isError = !valid, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Ascii))
         }, confirmButton = { TextButton(onClick = { actions.updateSettings { it.copy(remindDayBeforeAt = time) }; timeDialog = false }, enabled = valid) { Text("保存") } },
             dismissButton = { TextButton(onClick = { timeDialog = false }) { Text("取消") } })
+    }
+}
+
+@Composable
+private fun LocalModelStatus(models: LocalModelState, onRetry: () -> Unit) {
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Text("Qwen3 Embedding / Reranker 0.6B", style = MaterialTheme.typography.bodyMedium)
+        when (models) {
+            LocalModelState.Ready -> Text("● 已就绪 · 在手机上运行，不需要 Key", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.secondary)
+            is LocalModelState.Installing -> {
+                val fraction = if (models.total > 0) models.done.toFloat() / models.total else 0f
+                LinearProgressIndicator(progress = { fraction }, modifier = Modifier.fillMaxWidth())
+                MutedText("首次启动正在解压模型 ${(fraction * 100).toInt()}%", small = true)
+            }
+            LocalModelState.Missing -> MutedText("手机上还没有模型。请安装带模型的完整安装包，或改用硅基流动。", small = true)
+            is LocalModelState.Failed -> Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text(models.message, Modifier.weight(1f), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.error)
+                TextButton(onClick = onRetry) { Text("重试") }
+            }
+        }
     }
 }
 

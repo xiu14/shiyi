@@ -8,6 +8,8 @@ import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import party.biatch.shiyi.domain.AppSettings
+import party.biatch.shiyi.domain.activeRejectThreshold
+import party.biatch.shiyi.domain.activeRelevanceThreshold
 import party.biatch.shiyi.domain.ChatEngine
 import party.biatch.shiyi.domain.ChatProvider
 import party.biatch.shiyi.domain.ChatRequest
@@ -100,7 +102,7 @@ class DefaultChatEngine(
             val scheduledIds = scheduled.map { it.id }.toSet()
             // 确认存在的未来日程独立提供，不让语义相关性分数将其过滤或降为弱相关。
             val ranked = rank(query, recalled.filterNot { it.memory.id in scheduledIds }, state)
-            val selected = ranked.filter { it.score.isFinite() && it.score >= config.rejectThreshold }.take(5)
+            val selected = ranked.filter { it.score.isFinite() && it.score >= config.activeRejectThreshold }.take(5)
             if (selected.isEmpty() && scheduled.isEmpty()) {
                 content = NO_RECORD
                 state.meta = state.meta.copy(noRecord = true)
@@ -118,7 +120,7 @@ class DefaultChatEngine(
                 val answer = StringBuilder()
                 chat.stream(ChatRequest(
                     config.chatModel, Prompts.answer(
-                        userText, selected, config.relevanceThreshold, time.now(), scheduled, eventsByMemory,
+                        userText, selected, config.activeRelevanceThreshold, time.now(), scheduled, eventsByMemory,
                     ),
                     temperature = 0.2,
                 )).collect { delta ->
