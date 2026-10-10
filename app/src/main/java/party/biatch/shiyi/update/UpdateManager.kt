@@ -1,0 +1,123 @@
+package party.biatch.shiyi.update
+
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import android.provider.Settings
+import androidx.core.content.FileProvider
+import androidx.core.content.pm.PackageInfoCompat
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import org.json.JSONObject
+import java.io.File
+import java.security.MessageDigest
+import java.util.concurrent.TimeUnit
+
+data class UpdateInfo(
+    val versionCode: Long,
+    val versionName: String,
+    val apkUrl: String,
+    val size: Long,
+    val sha256: String,
+    val changelog: String,
+)
+
+/**
+ * 应用内更新，对接 filesite 发布服务器（见 /root/workspace/app-update-api.md）：
+ * GET /api/version/<app> → 比较 versionCode → 下载 apkUrl → 校验 sha256 与大小 → 调起系统安装。
+ */
+class UpdateManager(private val context: Context) {
+    private val client = OkHttpClient.Builder()
+        .connectTimeout(10, TimeUnit.SECONDS)
+        .readTimeout(30, TimeUnit.SECONDS)
+        .build()
+
+    val currentVersionCode: Long
+        get() = PackageInfoCompat.getLongVersionCode(context.packageManager.getPackageInfo(context.packageName, 0))
+
+    val currentVersionName: String
+        get() = context.packageManager.getPackageInfo(context.packageName, 0).versionName.orEmpty()
+
+    /** 有更新时返回新版本信息；已是最新或从未发布时返回 null。 */
+    suspend fun check(): UpdateInfo? = withContext(Dispatchers.IO) {
+        val request = Request.Builder().url("$SERVER/api/version/$APP_ID").header("Cache-Control", "no-store").build()
+        client.newCall(request).execute().use { response ->
+            if (response.code == 404) return@use null // 从未发布
+            check(response.isSuccessful) { "更新服务器返回 ${response.code}" }
+            val json = JSONObject(response.body?.string().orEmpty())
+            val info = UpdateInfo(
+                versionCode = json.getLong("versionCode"),
+                versionName = json.optString("versionName"),
+                apkUrl = json.getString("apkUrl"),
+                size = json.optLong("size"),
+                sha256 = json.optString("sha256").lowercase(),
+                changelog = json.optString("changelog"),
+            )
+            require(info.apkUrl.startsWith("$SERVER/")) { "更新地址不属于更新服务器" }
+            info.takeIf { it.versionCode > currentVersionCode }
+        }
+    }
+
+    /** 下载到 cacheDir/updates 并校验大小与 sha256；[onProgress] 为 0..1，大小未知时为 -1。 */
+    suspend fun download(info: UpdateInfo, onProgress: (Float) -> Unit): File = withContext(Dispatchers.IO) {
+        require(Regex("^[0-9a-f]{64}$").matches(info.sha256)) { "版本信息缺少有效的 sha256，已拒绝安装" }
+        val dir = File(context.cacheDir, "updates").apply { mkdirs() }
+        dir.listFiles()?.forEach { it.delete() } // 同一时间只保留一个更新包
+        val target = File(dir, "shiyi-${info.versionCode}.apk")
+        val digest = MessageDigest.getInstance("SHA-256")
+        client.newCall(Request.Builder().url(info.apkUrl).build()).execute().use { response ->
+            check(response.isSuccessful) { "下载失败：HTTP ${response.code}" }
+            val body = response.body ?: error("下载失败：空响应")
+            val total = body.contentLength().takeIf { it > 0 } ?: info.size
+            body.byteStream().use { input ->
+                target.outputStream().use { output ->
+                    val buffer = ByteArray(64 * 1024)
+                    var done = 0L
+                    var lastReported = -1
+                    while (true) {
+                        val read = input.read(buffer)
+                        if (read < 0) break
+                        output.write(buffer, 0, read)
+                        digest.update(buffer, 0, read)
+                        done += read
+                        val percent = if (total > 0) (done * 100 / total).toInt() else -1
+                        if (percent != lastReported) { lastReported = percent; onProgress(if (total > 0) done.toFloat() / total else -1f) }
+                    }
+                }
+            }
+        }
+        val actual = digest.digest().joinToString("") { "%02x".format(it) }
+        if (actual != info.sha256 || (info.size > 0 && target.length() != info.size)) {
+            target.delete()
+            error("安装包校验失败（sha256 不一致），已删除，请重试")
+        }
+        target
+    }
+
+    /** 是否还需要「安装未知应用」授权。 */
+    fun needsInstallPermission(): Boolean = !context.packageManager.canRequestPackageInstalls()
+
+    fun openInstallPermissionSettings() {
+        context.startActivity(
+            Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:${context.packageName}"))
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+        )
+    }
+
+    fun install(apk: File) {
+        val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", apk)
+        context.startActivity(
+            Intent(Intent.ACTION_VIEW)
+                .setDataAndType(uri, "application/vnd.android.package-archive")
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_GRANT_READ_URI_PERMISSION),
+        )
+    }
+
+    companion object {
+        const val SERVER = "https://files.biatch.party"
+        /** 发布服务器上的应用代号：versions/<APP_ID>.json */
+        const val APP_ID = "shiyi"
+    }
+}

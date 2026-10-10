@@ -19,7 +19,7 @@ private val EmbedModels = listOf("Qwen/Qwen3-Embedding-0.6B", "Qwen/Qwen3-Embedd
 private val RerankModels = listOf("Qwen/Qwen3-Reranker-0.6B", "Qwen/Qwen3-Reranker-4B")
 
 @Composable
-fun SettingsScreen(state: UiState, actions: UiActions = UiActions()) {
+fun SettingsScreen(state: UiState, actions: UiActions = UiActions(), footer: @Composable () -> Unit = {}) {
     var keyDialog by remember { mutableStateOf<Boolean?>(null) }
     var modelDialog by remember { mutableStateOf<Boolean?>(null) }
     var timeDialog by remember { mutableStateOf(false) }
@@ -89,6 +89,7 @@ fun SettingsScreen(state: UiState, actions: UiActions = UiActions()) {
             }
             MutedText("第二期启用系统通知", small = true)
         }
+        footer()
         if (state.busy) { LinearProgressIndicator(Modifier.fillMaxWidth()); MutedText("正在处理…") }
         state.notice?.let { MutedText(it) }
         state.error?.let { MutedText(it) }
@@ -127,7 +128,7 @@ fun SettingsScreen(state: UiState, actions: UiActions = UiActions()) {
 }
 
 @Composable
-private fun SectionHeading(title: String, tag: String? = null) {
+internal fun SectionHeading(title: String, tag: String? = null) {
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
         Text(title, style = MaterialTheme.typography.headlineMedium)
         tag?.let { Tag(it) }
@@ -167,7 +168,7 @@ private fun ModelSelector(label: String, model: String, enabled: Boolean, onClic
     }
 }
 @Composable
-private fun ActionRow(label: String, icon: androidx.compose.ui.graphics.vector.ImageVector, detail: String? = null, enabled: Boolean = true, onClick: () -> Unit) {
+internal fun ActionRow(label: String, icon: androidx.compose.ui.graphics.vector.ImageVector, detail: String? = null, enabled: Boolean = true, onClick: () -> Unit) {
     Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).clickable(enabled = enabled, onClick = onClick), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         Icon(icon, null, Modifier.size(20.dp), tint = MaterialTheme.colorScheme.primary)
         Text(label, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)

@@ -22,6 +22,7 @@ import androidx.lifecycle.viewmodel.viewModelFactory
 import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.compose.*
 import java.time.format.DateTimeFormatter
+import party.biatch.shiyi.update.UpdateViewModel
 
 private data class Tab(val route: String, val label: String, val icon: ImageVector)
 private val Tabs = listOf(
@@ -34,6 +35,8 @@ private val Tabs = listOf(
 @Composable
 fun ShiyiNavHost(deps: UiDeps) {
     val vm: ShiyiViewModel = viewModel(factory = viewModelFactory { initializer { ShiyiViewModel(deps) } })
+    val updater: UpdateViewModel = viewModel()
+    val update by updater.state.collectAsStateWithLifecycle()
     val state by vm.state.collectAsStateWithLifecycle()
     val nav = rememberNavController()
     val entry by nav.currentBackStackEntryAsState()
@@ -81,10 +84,13 @@ fun ShiyiNavHost(deps: UiDeps) {
             composable("chat") { ChatScreen(state, actions) }
             composable("memories") { MemoryScreen(state, actions) }
             composable("schedule") { ScheduleScreen(state) }
-            composable("settings") { SettingsScreen(state, actions) }
+            composable("settings") {
+                SettingsScreen(state, actions) { AboutCard(update, onCheck = { updater.check(manual = true) }, onOpen = updater::openDialog) }
+            }
         }
     }
     SharedOverlays(state, actions)
+    UpdateDialog(update, onUpdate = updater::update, onDismiss = updater::dismiss)
     pendingImport?.let { uri ->
         AlertDialog(onDismissRequest = { pendingImport = null }, title = { Text("导入备份？") },
             text = { Text("导入会覆盖现有数据。Key 不在备份中；导入后需要重建索引。") },
