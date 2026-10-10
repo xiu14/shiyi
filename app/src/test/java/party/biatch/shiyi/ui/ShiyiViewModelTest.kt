@@ -1,0 +1,221 @@
+package party.biatch.shiyi.ui
+
+import androidx.lifecycle.ViewModelStore
+import java.io.*
+import java.time.*
+import kotlinx.coroutines.*
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.flow.*
+import kotlinx.coroutines.test.*
+import org.junit.*
+import org.junit.Assert.*
+import party.biatch.shiyi.domain.*
+
+@OptIn(ExperimentalCoroutinesApi::class)
+class ShiyiViewModelTest {
+    private val dispatcher = StandardTestDispatcher()
+    private val store = ViewModelStore()
+    @Before fun setup() { Dispatchers.setMain(dispatcher) }
+    @After fun teardown() { store.clear(); Dispatchers.resetMain() }
+    private fun vm(deps: FakeDeps): ShiyiViewModel = ShiyiViewModel(deps, dispatcher).also { store.put("ui", it) }
+    private fun uiTest(body: suspend TestScope.() -> Unit) = runTest {
+        try { body() } finally { store.clear(); runCurrent() }
+    }
+
+    @Test fun `数据库写入流式前缀不丢增量且结束采用校验后的正文`() = uiTest {
+        val deps = FakeDeps()
+        val vm = vm(deps)
+        runCurrent()
+        vm.send("问题")
+        vm.send("重复发送")
+        runCurrent()
+        assertEquals(listOf("问题"), deps.engine.requests)
+        deps.engine.events.trySend(EngineEvent.AnswerDelta(7, "回答"))
+        runCurrent()
+        deps.messages.items.value = listOf(deps.message(7, "回答"))
+        runCurrent()
+        assertEquals("回答", vm.state.value.streaming[7])
+        deps.engine.events.trySend(EngineEvent.AnswerDelta(7, "[9]"))
+        runCurrent()
+        assertEquals("回答[9]", vm.state.value.streaming[7])
+        deps.messages.items.value = listOf(deps.message(7, "回答。"))
+        deps.engine.events.trySend(EngineEvent.Done(7))
+        deps.engine.events.close()
+        runCurrent()
+        assertEquals("回答。", vm.state.value.messages.single().content)
+        assertTrue(vm.state.value.streaming.isEmpty())
+        assertFalse(vm.state.value.sending)
+    }
+    @Test fun `失败结束发送并显示持久化错误正文`() = uiTest {
+        val deps = FakeDeps()
+        val vm = vm(deps)
+        runCurrent()
+        vm.send("问题")
+        runCurrent()
+        deps.engine.events.trySend(EngineEvent.Stage(EngineStage.RECALLING))
+        deps.engine.events.trySend(EngineEvent.AnswerDelta(7, "半句"))
+        runCurrent()
+        assertEquals("正在回忆…", stageLabel(vm.state.value.stage))
+        deps.messages.items.value = listOf(deps.message(7, "出错了"))
+        deps.engine.events.trySend(EngineEvent.Failed(7, "服务暂时不可用"))
+        deps.engine.events.close()
+        runCurrent()
+        assertEquals("出错了", vm.state.value.messages.single().content)
+        assertEquals("服务暂时不可用", vm.state.value.error)
+        assertTrue(vm.state.value.streaming.isEmpty())
+        assertNull(vm.state.value.stage)
+        assertFalse(vm.state.value.sending)
+    }
+    @Test fun `编辑使用文档向量及提供者模型并保持对话框直到保存完成`() = uiTest {
+        val deps = FakeDeps()
+        val vm = vm(deps)
+        runCurrent()
+        vm.edit(1)
+        runCurrent()
+        vm.saveEdit("  新事实  ", MemoryCategory.HEALTH)
+        runCurrent()
+        assertEquals(listOf("新事实"), deps.provider.documents)
+        assertEquals("provider-model", deps.memories.editedModel)
+        assertEquals("新事实", deps.memories.items.value.single().content)
+        assertEquals(MemoryCategory.HEALTH, deps.memories.items.value.single().category)
+        assertNull(vm.state.value.editing)
+        assertFalse(vm.state.value.editBusy)
+    }
+    @Test fun `向量失败不写记忆且保留可重试的编辑框`() = uiTest {
+        val deps = FakeDeps()
+        deps.provider.fail = true
+        val vm = vm(deps)
+        runCurrent()
+        vm.edit(1)
+        runCurrent()
+        vm.saveEdit("新事实", MemoryCategory.HEALTH)
+        runCurrent()
+        assertEquals("旧事实", deps.memories.items.value.single().content)
+        assertNotNull(vm.state.value.editing)
+        assertNotNull(vm.state.value.editError)
+        assertFalse(vm.state.value.editBusy)
+    }
+    @Test fun `换向量模型提示重建索引并在完成后清除`() = uiTest {
+        val deps = FakeDeps()
+        val vm = vm(deps)
+        runCurrent()
+        vm.updateSettings { it.copy(embedModel = "new-model") }
+        runCurrent()
+        assertTrue(vm.state.value.needsReindex)
+        vm.reindex()
+        runCurrent()
+        assertFalse(vm.state.value.needsReindex)
+        assertEquals("1 / 1", vm.state.value.reindexProgress)
+        assertFalse(vm.state.value.busy)
+    }
+    @Test fun `拉取模型保留合法的当前选择否则选首个模型`() = uiTest {
+        val deps = FakeDeps()
+        val vm = vm(deps)
+        runCurrent()
+        vm.pullModels()
+        runCurrent()
+        assertEquals(listOf("first", "second"), vm.state.value.settings.chatModels)
+        assertEquals("first", vm.state.value.settings.chatModel)
+        vm.updateSettings { it.copy(chatModel = "second") }
+        runCurrent()
+        vm.pullModels()
+        runCurrent()
+        assertEquals("second", vm.state.value.settings.chatModel)
+    }
+    @Test fun `备份关闭流且导入后提示重建索引`() = uiTest {
+        val deps = FakeDeps()
+        val vm = vm(deps)
+        runCurrent()
+        var closed = false
+        val input = object : ByteArrayInputStream(byteArrayOf(1)) { override fun close() { closed = true; super.close() } }
+        vm.importBackup { input }
+        runCurrent()
+        assertTrue(closed)
+        assertTrue(vm.state.value.needsReindex)
+        assertEquals("已导入 1 条记忆，需要重建索引", vm.state.value.notice)
+        assertFalse(vm.state.value.busy)
+    }
+}
+
+private class FakeDeps : UiDeps {
+    val now = ZonedDateTime.parse("2026-10-10T09:00:00+08:00[Asia/Taipei]")
+    override val time = TimeSource { now }
+    override val engine = FakeEngine()
+    override val messages = FakeMessages()
+    override val memories = FakeMemories(now.toInstant().toEpochMilli())
+    override val settings = FakeSettings()
+    val provider = FakeEmbedding()
+    override val embedding: () -> EmbeddingProvider = { provider }
+    override val maintenance = object : DataMaintenance {
+        override suspend fun reindex(onProgress: (Int, Int) -> Unit) { onProgress(0, 1); onProgress(1, 1) }
+        override suspend fun export(out: OutputStream) { out.write(1) }
+        override suspend fun import(input: InputStream): Int { input.read(); return 1 }
+        override suspend fun probeSilicon(): Long = 142
+        override suspend fun pullChatModels() = listOf("first", "second", "first")
+    }
+    fun message(id: Long, content: String) = ChatMessage(id, Role.ASSISTANT, content, now.toInstant().toEpochMilli(), MessageMeta())
+}
+private class FakeEngine : ChatEngine {
+    val events = Channel<EngineEvent>(Channel.UNLIMITED)
+    val requests = mutableListOf<String>()
+    override fun handle(userText: String): Flow<EngineEvent> { requests += userText; return events.receiveAsFlow() }
+    override suspend fun undo(assistantMessageId: Long) = Unit
+}
+private class FakeMessages : MessageStore {
+    val items = MutableStateFlow<List<ChatMessage>>(emptyList())
+    override fun observeAll(): Flow<List<ChatMessage>> = items
+    override suspend fun recent(limit: Int) = items.value.takeLast(limit)
+    override suspend fun add(role: Role, content: String, meta: MessageMeta): Long = error("unused")
+    override suspend fun update(id: Long, content: String, meta: MessageMeta) = Unit
+    override suspend fun get(id: Long) = items.value.firstOrNull { it.id == id }
+}
+private class FakeSettings : SettingsRepository {
+    override val settings = MutableStateFlow(AppSettings())
+    private var chat: String? = null
+    private var silicon: String? = null
+    override suspend fun current() = settings.value
+    override suspend fun update(transform: (AppSettings) -> AppSettings) { settings.value = transform(settings.value) }
+    override suspend fun chatKey() = chat
+    override suspend fun setChatKey(key: String) { chat = key }
+    override suspend fun siliconKey() = silicon
+    override suspend fun setSiliconKey(key: String) { silicon = key }
+}
+private class FakeEmbedding : EmbeddingProvider {
+    override val modelId = "provider-model"
+    var documents = emptyList<String>()
+    var fail = false
+    override suspend fun embedDocuments(texts: List<String>): List<FloatArray> {
+        if (fail) throw ProviderException("offline", ProviderException.Kind.NETWORK)
+        documents = texts
+        return texts.map { floatArrayOf(1f) }
+    }
+    override suspend fun embedQuery(text: String): FloatArray = error("Editing must use document embeddings")
+}
+private class FakeMemories(now: Long) : MemoryStore {
+    val items = MutableStateFlow(listOf(Memory(1, "旧事实", MemoryCategory.OTHER, now, now, false, true, null, null)))
+    var editedModel: String? = null
+    override fun observeActive(): Flow<List<Memory>> = items
+    override fun observeReplacedIds(): Flow<Set<Long>> = flowOf(emptySet())
+    override suspend fun history(id: Long): List<Memory> = emptyList()
+    override suspend fun get(id: Long) = items.value.firstOrNull { it.id == id }
+    override suspend fun activeCount() = items.value.size
+    override suspend fun add(content: String, category: MemoryCategory, sourceMessageId: Long?, vector: FloatArray, modelId: String): Long = error("unused")
+    override suspend fun supersede(oldId: Long, content: String, category: MemoryCategory, sourceMessageId: Long?, vector: FloatArray, modelId: String): Long = error("unused")
+    override suspend fun deactivate(id: Long) = Unit
+    override suspend fun hardDelete(id: Long) = Unit
+    override suspend fun restore(id: Long) = Unit
+    override suspend fun setPinned(id: Long, pinned: Boolean) = Unit
+    override suspend fun editContent(id: Long, content: String, category: MemoryCategory, vector: FloatArray, modelId: String) {
+        editedModel = modelId
+        assertArrayEquals(floatArrayOf(1f), vector, 0f)
+        items.value = items.value.map { if (it.id == id) it.copy(content = content, category = category) else it }
+    }
+    override suspend fun searchByVector(query: FloatArray, modelId: String, limit: Int): List<RetrievedMemory> = emptyList()
+    override suspend fun searchByKeyword(query: String, limit: Int): List<Memory> = emptyList()
+    override suspend fun missingVectors(modelId: String, limit: Int): List<Memory> = emptyList()
+    override suspend fun putVector(memoryId: Long, vector: FloatArray, modelId: String) = Unit
+    override fun observeUpcomingEvents(fromMillis: Long): Flow<List<MemoryEvent>> = flowOf(emptyList())
+    override suspend fun addEvent(event: MemoryEvent): Long = error("unused")
+    override suspend fun eventsBetween(fromMillis: Long, toMillis: Long): List<MemoryEvent> = emptyList()
+    override suspend fun deleteEvent(id: Long) = Unit
+}

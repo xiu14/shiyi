@@ -1,0 +1,157 @@
+package party.biatch.shiyi.ui
+
+import androidx.compose.foundation.*
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.*
+import androidx.compose.foundation.shape.*
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.Send
+import androidx.compose.material.icons.outlined.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.*
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.*
+import party.biatch.shiyi.domain.*
+import party.biatch.shiyi.ui.theme.*
+
+@Composable
+fun ChatScreen(state: UiState, actions: UiActions = UiActions()) {
+    var draft by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf("") }
+    var modelsOpen by remember { mutableStateOf(false) }
+    val list = rememberLazyListState()
+    val messages = state.messages.sortedWith(compareBy<ChatMessage> { it.createdAt }.thenBy { it.id })
+    val pending = state.streaming.filterKeys { id -> messages.none { it.id == id } }
+    LaunchedEffect(messages.size, state.streaming) {
+        if (list.layoutInfo.totalItemsCount > 0) list.animateScrollToItem(list.layoutInfo.totalItemsCount - 1)
+    }
+    Column(Modifier.fillMaxSize().padding(horizontal = 24.dp)) {
+        Row(Modifier.fillMaxWidth().padding(top = 16.dp, bottom = 16.dp), verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+            Text("拾忆", style = MaterialTheme.typography.displayLarge)
+            Box(Modifier.height(48.dp), contentAlignment = Alignment.Center) {
+                Surface(onClick = { modelsOpen = true }, modifier = Modifier.height(32.dp), shape = RoundedCornerShape(16.dp),
+                    color = MaterialTheme.colorScheme.surface, border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)) {
+                    Row(Modifier.padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text(state.settings.chatModel.ifBlank { "选择模型" }, style = MaterialTheme.typography.labelLarge, maxLines = 1, modifier = Modifier.weight(1f, fill = false))
+                        Icon(Icons.Outlined.ExpandMore, contentDescription = "切换对话模型", Modifier.size(20.dp))
+                    }
+                }
+                DropdownMenu(expanded = modelsOpen, onDismissRequest = { modelsOpen = false }) {
+                    if (state.settings.chatModels.isEmpty()) DropdownMenuItem(text = { Text("请在设置中拉取模型") }, onClick = { modelsOpen = false }, enabled = false)
+                    state.settings.chatModels.forEach { model -> DropdownMenuItem(text = { Text(model) }, onClick = {
+                        modelsOpen = false; actions.updateSettings { it.copy(chatModel = model) }
+                    }) }
+                }
+            }
+        }
+        LazyColumn(Modifier.weight(1f).fillMaxWidth(), state = list, verticalArrangement = Arrangement.spacedBy(16.dp), contentPadding = PaddingValues(bottom = 20.dp)) {
+            if (messages.isEmpty() && pending.isEmpty()) item { MutedText("告诉我你想记住的事，我会帮你记下。") }
+            messages.forEachIndexed { index, message ->
+                if (index == 0 || localDate(messages[index - 1].createdAt, state.now.zone) != localDate(message.createdAt, state.now.zone)) {
+                    item(key = "date-${message.id}") { DateDivider(dateSeparator(message.createdAt, state.now)) }
+                }
+                item(key = "message-${message.id}") { MessageRow(message, state.streaming[message.id] ?: message.content, state, actions) }
+            }
+            pending.forEach { (id, text) -> item(key = "stream-$id") { CitationBody(text) } }
+            if (state.sending) item(key = "stage") { MutedText(stageLabel(state.stage), small = true) }
+            state.error?.let { error -> item(key = "error") { MutedText(error) } }
+        }
+        MutedText("已记住 ${state.memories.size} 条", Modifier.padding(bottom = 8.dp), small = true)
+        Surface(shape = RoundedCornerShape(28.dp), color = MaterialTheme.colorScheme.surface, border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)) {
+            Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(start = 16.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                androidx.compose.foundation.text.BasicTextField(
+                    value = draft, onValueChange = { draft = it }, modifier = Modifier.weight(1f).padding(vertical = 12.dp),
+                    textStyle = MaterialTheme.typography.bodyLarge.copy(color = MaterialTheme.colorScheme.onSurface), maxLines = 4,
+                    cursorBrush = androidx.compose.ui.graphics.SolidColor(MaterialTheme.colorScheme.primary),
+                    decorationBox = { inner -> if (draft.isEmpty()) MutedText("告诉我你想记住的事…"); inner() },
+                )
+                IconButton(onClick = { val text = draft; draft = ""; actions.send(text) }, enabled = draft.isNotBlank() && !state.sending, modifier = Modifier.size(48.dp)) {
+                    Box(Modifier.size(36.dp).background(if (draft.isNotBlank() && !state.sending) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant, CircleShape), contentAlignment = Alignment.Center) {
+                        Icon(Icons.AutoMirrored.Outlined.Send, "发送", Modifier.size(20.dp), tint = if (draft.isNotBlank() && !state.sending) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
+            }
+        }
+        Spacer(Modifier.height(16.dp))
+    }
+}
+
+@Composable
+private fun DateDivider(text: String) {
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+        HorizontalDivider(Modifier.weight(1f), thickness = 0.5.dp)
+        MutedText(text, small = true)
+        HorizontalDivider(Modifier.weight(1f), thickness = 0.5.dp)
+    }
+}
+@Composable
+private fun MessageRow(message: ChatMessage, content: String, state: UiState, actions: UiActions) {
+    if (message.role == Role.USER) {
+        BoxWithConstraints(Modifier.fillMaxWidth()) {
+            Surface(Modifier.align(Alignment.CenterEnd).widthIn(max = maxWidth * 0.76f),
+                shape = RoundedCornerShape(topStart = 18.dp, topEnd = 18.dp, bottomStart = 18.dp, bottomEnd = 6.dp),
+                color = LocalShiyiColors.current.userBubble) {
+                Text(content, Modifier.padding(horizontal = 16.dp, vertical = 12.dp), style = MaterialTheme.typography.bodyLarge)
+            }
+        }
+    } else {
+        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            if (content.isNotBlank()) CitationBody(content)
+            message.meta.remembered.forEach { item ->
+                val current = state.memories.firstOrNull { it.id == item.memoryId }
+                RememberedCard(item, current, message.meta.undone, state, onEdit = { actions.edit(item.memoryId) }, onUndo = { actions.undo(message.id) })
+            }
+            if (message.meta.citations.isNotEmpty()) Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                message.meta.citations.forEach { citation ->
+                    Box(Modifier.heightIn(min = 48.dp), contentAlignment = Alignment.Center) {
+                        Surface(onClick = { actions.citation(citation) }, shape = RoundedCornerShape(14.dp), color = LocalShiyiColors.current.sourceChip) {
+                            Row(Modifier.heightIn(min = 28.dp).padding(horizontal = 10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                MutedText(citationLabel(citation, state.now.zone), small = true)
+                                Icon(Icons.Outlined.ChevronRight, "查看引用", Modifier.size(16.dp), tint = MaterialTheme.colorScheme.primary)
+                            }
+                        }
+                    }
+                }
+            }
+            message.meta.error?.let { MutedText(it, small = true) }
+        }
+    }
+}
+@Composable
+private fun RememberedCard(item: RememberedItem, current: Memory?, undone: Boolean, state: UiState, onEdit: () -> Unit, onUndo: () -> Unit) {
+    PaperCard(Modifier.fillMaxWidth().alpha(if (undone) 0.5f else 1f)) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            item.eventStartAt?.let { timestamp ->
+                val date = localDate(timestamp, state.now.zone)
+                Surface(shape = RoundedCornerShape(12.dp), border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)) {
+                    Column(Modifier.width(48.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                        Box(Modifier.fillMaxWidth().background(LocalShiyiColors.current.sourceChip).padding(vertical = 3.dp), contentAlignment = Alignment.Center) { Text("${date.monthValue}月", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary) }
+                        Text("${date.dayOfMonth}", style = CalendarDay, modifier = Modifier.padding(vertical = 4.dp))
+                    }
+                }
+            }
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(if (undone) "已撤销" else "已记下", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.secondary)
+                    Spacer(Modifier.weight(1f)); Tag((current?.category ?: item.category).label)
+                }
+                Text((current?.content ?: item.content) + (item.eventLocation?.takeIf { it.isNotBlank() }?.let { " · $it" } ?: ""), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                item.eventStartAt?.let { timestamp ->
+                    val date = localDate(timestamp, state.now.zone)
+                    val reminders = item.remindAt.joinToString("、") { reminderText(it, state.now.zone) }
+                    MutedText("${weekday(date)} ${timeText(timestamp, state.now.zone)}" + if (reminders.isNotBlank()) " · $reminders 提醒" else "")
+                }
+            }
+        }
+        item.warning?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error) }
+        if (!undone) {
+            HorizontalDivider(thickness = 0.5.dp)
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                TextButton(onClick = onEdit, enabled = current?.active == true) { Text("编辑") }
+                TextButton(onClick = onUndo) { Text("撤销") }
+            }
+        }
+    }
+}
