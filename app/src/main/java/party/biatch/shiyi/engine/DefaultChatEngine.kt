@@ -128,6 +128,10 @@ class DefaultChatEngine(
                 val validated = CitationValidator.validate(answer.toString(), answerMemories)
                 content = validated.content
                 state.meta = state.meta.copy(citations = validated.citations, noRecord = validated.noRecord)
+                // 既不是拒答又没有任何有效引用：内容无法追溯到记忆，明确提示用户核对
+                if (validated.citations.isEmpty() && !validated.noRecord) {
+                    state.meta = state.meta.copy(error = state.meta.error ?: UNCITED_WARNING)
+                }
             }
         } else {
             content = analysis.reply.ifBlank {
@@ -246,6 +250,7 @@ class DefaultChatEngine(
     private companion object {
         const val NO_RECORD = "我没有关于这个的记录。要现在告诉我吗？"
         const val RETRIEVAL_ERROR = "检索服务不可用，结果可能不完整"
+        const val UNCITED_WARNING = "这条回答没有标注出处，请核对"
         val scheduleQuestion = Regex("安排|日程|计划|哪天|什么时候|几号|下周|明天|这周|下个月|何时|今天|后天|本周|本月")
     }
 }

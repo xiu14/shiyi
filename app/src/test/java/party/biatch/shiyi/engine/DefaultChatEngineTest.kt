@@ -431,4 +431,13 @@ class DefaultChatEngineTest {
         assertTrue(messages.assistant().meta.noRecord)
         assertTrue(messages.assistant().meta.citations.isEmpty())
     }
+
+    @Test fun uncitedFactualAnswerIsFlagged() = runTest {
+        memories.seed()
+        chat.chunks = listOf("房东姓赵，电话尾号是6688。")
+        engine().handle("房东怎么联系？").toList()
+        assertEquals("房东姓赵，电话尾号是6688。", messages.assistant().content)
+        assertFalse(messages.assistant().meta.noRecord)
+        assertEquals("这条回答没有标注出处，请核对", messages.assistant().meta.error)
+    }
 }
