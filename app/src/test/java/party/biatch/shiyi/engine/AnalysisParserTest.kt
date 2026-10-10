@@ -35,4 +35,25 @@ class AnalysisParserTest {
         assertEquals(MemoryCategory.OTHER, result.operations[1].category)
         assertEquals("周六", result.operations[1].event?.weekday)
     }
+
+    @Test fun parsesLunarYearlyEventFields() {
+        val raw = """{"intent":"remember","operations":[{"op":"add","content":"用户妈妈的生日是农历八月十五。","category":"RELATION",
+            "event":{"title":"妈妈生日","start":"","all_day":true,"repeat":"yearly","calendar":"lunar","lunar_month":8,"lunar_day":15,"lunar_leap":false}}]}"""
+        val event = AnalysisParser.parse(raw, "妈妈生日是农历八月十五").operations.single().event!!
+        assertTrue(event.lunar)
+        assertEquals("yearly", event.repeat)
+        assertEquals(8, event.lunarMonth)
+        assertEquals(15, event.lunarDay)
+        assertFalse(event.lunarLeap)
+        assertNull(event.lunarYear)
+        val oneOff = AnalysisParser.parse("""{"intent":"remember","operations":[{"op":"add","content":"x","category":"EVENT",
+            "event":{"title":"回老家","start":"","calendar":"lunar","lunar_year":2027,"lunar_month":1,"lunar_day":2,"lunar_leap":true,"time":"10:00"}}]}""", "").operations.single().event!!
+        assertEquals(2027, oneOff.lunarYear)
+        assertTrue(oneOff.lunarLeap)
+        assertEquals("10:00", oneOff.time)
+        assertNull(oneOff.repeat)
+        // 公历事件不受影响
+        val solar = AnalysisParser.parse("""{"intent":"remember","operations":[{"op":"add","content":"x","category":"EVENT","event":{"title":"体检","start":"2026-10-12T09:00"}}]}""", "").operations.single().event!!
+        assertFalse(solar.lunar)
+    }
 }

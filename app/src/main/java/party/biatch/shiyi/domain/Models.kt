@@ -36,6 +36,10 @@ data class Memory(
 @Serializable
 enum class EventStatus { UPCOMING, DONE, CANCELLED }
 
+/** 每年重复：公历按月日，农历按农历月日（每年的公历日期不同，由 Lunar 查表换算）。 */
+@Serializable
+enum class EventRepeat { NONE, YEARLY, LUNAR_YEARLY }
+
 data class MemoryEvent(
     val id: Long,
     val memoryId: Long,
@@ -44,9 +48,19 @@ data class MemoryEvent(
     val startAt: Long,
     val zoneId: String,
     val allDay: Boolean,
-    /** 相对 startAt 的提前量（分钟），例如前一天 20:00 由调度器换算。 */
+    /** 提醒时刻（epoch 毫秒），由 ReminderPlan 按设置算出；重复事件每次顺延后重算。 */
     val remindAt: List<Long>,
     val status: EventStatus,
+    /** 每年重复时，startAt 是下一次的时间。 */
+    val repeat: EventRepeat = EventRepeat.NONE,
+    /** 用户说的是农历日期时记下农历月日，用于显示与每年换算。 */
+    val lunarMonth: Int? = null,
+    val lunarDay: Int? = null,
+    val lunarLeap: Boolean = false,
+    /** 这个事件单独的「前一天提醒」时刻 HH:mm；null 表示跟随设置里的默认值。 */
+    val remindDayBeforeAt: String? = null,
+    /** 公历每年重复的原始月日（MonthDay 格式 --02-29）：平年顺延到 2-28 后，闰年仍回到 2-29。 */
+    val repeatMonthDay: String? = null,
 )
 
 /** 检索命中：记忆 + 重排分数（没有重排时为向量相似度）。 */
@@ -76,6 +90,10 @@ data class RememberedItem(
     val eventStartAt: Long? = null,
     val eventLocation: String? = null,
     val remindAt: List<Long> = emptyList(),
+    /** 农历日期的说明，例如「农历八月十五」；公历事件为 null。 */
+    val eventLunar: String? = null,
+    val eventRepeat: EventRepeat = EventRepeat.NONE,
+    val eventAllDay: Boolean = false,
     /** 日期校验失败等需要用户留意的提示，例如「10月17日是周六，不是周五」。 */
     val warning: String? = null,
 )

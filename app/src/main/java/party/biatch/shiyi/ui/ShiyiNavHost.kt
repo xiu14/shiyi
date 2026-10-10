@@ -1,6 +1,10 @@
 package party.biatch.shiyi.ui
 
+import android.Manifest
+import android.content.Intent
 import android.net.Uri
+import android.os.Build
+import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.*
@@ -23,6 +27,17 @@ import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.compose.*
 import java.time.format.DateTimeFormatter
 import party.biatch.shiyi.update.UpdateViewModel
+import party.biatch.shiyi.reminder.Reminders
+import party.biatch.shiyi.domain.EventStatus
+import party.biatch.shiyi.domain.MemoryEvent
+import java.time.ZonedDateTime
+
+/** 「发送测试通知」用的示例：明天 15:00。 */
+private fun sampleEvent(now: ZonedDateTime) = MemoryEvent(
+    id = 0, memoryId = 0, title = "拾忆提醒测试", location = null,
+    startAt = now.plusDays(1).withHour(15).withMinute(0).toInstant().toEpochMilli(), zoneId = now.zone.id,
+    allDay = false, remindAt = emptyList(), status = EventStatus.UPCOMING,
+)
 
 private data class Tab(val route: String, val label: String, val icon: ImageVector)
 private val Tabs = listOf(
@@ -40,7 +55,28 @@ fun ShiyiNavHost(deps: UiDeps) {
     val state by vm.state.collectAsStateWithLifecycle()
     val nav = rememberNavController()
     val entry by nav.currentBackStackEntryAsState()
-    val resolver = LocalContext.current.contentResolver
+    val context = LocalContext.current
+    val resolver = context.contentResolver
+    var notificationsAllowed by remember { mutableStateOf(Reminders.canNotify(context)) }
+    val notificationLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
+        notificationsAllowed = Reminders.canNotify(context)
+    }
+    val openAppSettings = {
+        context.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", context.packageName, null)))
+    }
+    // 从系统设置回来时刷新通知权限状态
+    val lifecycle = androidx.lifecycle.compose.LocalLifecycleOwner.current
+    DisposableEffect(lifecycle) {
+        val observer = androidx.lifecycle.LifecycleEventObserver { _, e ->
+            if (e == androidx.lifecycle.Lifecycle.Event.ON_RESUME) notificationsAllowed = Reminders.canNotify(context)
+        }
+        lifecycle.lifecycle.addObserver(observer)
+        onDispose { lifecycle.lifecycle.removeObserver(observer) }
+    }
+    // 第一次打开时请求一次通知权限（Android 13 起需要运行时授权）
+    LaunchedEffect(Unit) {
+        if (Build.VERSION.SDK_INT >= 33 && !notificationsAllowed) notificationLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+    }
     var pendingImport by remember { mutableStateOf<Uri?>(null) }
     val exportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
         uri?.let { vm.exportBackup { resolver.openOutputStream(it) } }
@@ -54,6 +90,11 @@ fun ShiyiNavHost(deps: UiDeps) {
         exportBackup = { exportLauncher.launch("shiyi-backup-${state.now.format(DateTimeFormatter.ofPattern("yyyyMMdd"))}.json") },
         importBackup = { importLauncher.launch(arrayOf("application/json")) },
         installModels = vm::installModels,
+        loadOlder = vm::loadOlder, search = vm::search, jumpTo = vm::jumpTo, scrolled = vm::scrolled,
+        clearChat = vm::clearChat, setEventRemind = vm::setEventRemind,
+        requestNotifications = { if (Build.VERSION.SDK_INT >= 33) notificationLauncher.launch(Manifest.permission.POST_NOTIFICATIONS) else openAppSettings() },
+        testNotification = { Reminders.notify(context, sampleEvent(state.now), state.now) },
+        openAppSettings = openAppSettings,
     )
     Scaffold(containerColor = MaterialTheme.colorScheme.background,
         contentWindowInsets = WindowInsets.statusBars,
@@ -84,9 +125,9 @@ fun ShiyiNavHost(deps: UiDeps) {
             modifier = Modifier.padding(padding).consumeWindowInsets(padding).imePadding()) {
             composable("chat") { ChatScreen(state, actions) }
             composable("memories") { MemoryScreen(state, actions) }
-            composable("schedule") { ScheduleScreen(state) }
+            composable("schedule") { ScheduleScreen(state, actions) }
             composable("settings") {
-                SettingsScreen(state, actions) { AboutCard(update, onCheck = { updater.check(manual = true) }, onOpen = updater::openDialog) }
+                SettingsScreen(state, actions, notificationsAllowed) { AboutCard(update, onCheck = { updater.check(manual = true) }, onOpen = updater::openDialog) }
             }
         }
     }

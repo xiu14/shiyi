@@ -104,8 +104,8 @@ class DefaultChatEngineTest {
         assertEquals(1, chat.streamRequests.size)
     }
 
-    @Test fun analysisPromptContainsComputedTimeRecentSixAndCandidates() = runTest {
-        repeat(9) { messages.add(Role.USER, "历史消息${it + 1}") }
+    @Test fun analysisPromptContainsComputedTimeRecentTenAndCandidates() = runTest {
+        repeat(13) { messages.add(Role.USER, "历史消息${it + 1}") }
         val memory = memories.seed()
         chat.analysis = """{"intent":"chat","reply":"你好。"}"""
         engine().handle("新消息").toList()
@@ -114,9 +114,10 @@ class DefaultChatEngineTest {
         assertEquals(0.0, request.temperature, 0.0)
         assertTrue(request.messages.first().content.contains("2026-10-10 19:30 周六（Asia/Shanghai）"))
         val prompt = request.messages.last().content
-        assertFalse(prompt.contains("历史消息3"))
-        assertTrue(prompt.contains("历史消息4"))
-        assertTrue(prompt.contains("历史消息9"))
+        assertTrue(prompt.contains("最近 10 条消息"))
+        assertFalse(prompt.contains("历史消息3\n"))
+        assertTrue(prompt.contains("历史消息4\n"))
+        assertTrue(prompt.contains("历史消息13\n"))
         assertTrue(prompt.contains("#${memory.id} 用户对青霉素过敏。（健康，记录于 1月1日）"))
         assertTrue(prompt.endsWith("新消息"))
         assertEquals("你好。", messages.assistant().content)

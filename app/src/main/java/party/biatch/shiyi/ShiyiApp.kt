@@ -2,12 +2,15 @@ package party.biatch.shiyi
 
 import android.app.Application
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.filter
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.stateIn
@@ -26,7 +29,6 @@ import party.biatch.shiyi.domain.LocalModels
 import party.biatch.shiyi.domain.Retrieval
 import party.biatch.shiyi.domain.MemoryStore
 import party.biatch.shiyi.domain.MessageStore
-import party.biatch.shiyi.domain.NoOpReminderScheduler
 import party.biatch.shiyi.domain.RerankProvider
 import party.biatch.shiyi.domain.SettingsRepository
 import party.biatch.shiyi.domain.TimeSource
@@ -35,6 +37,9 @@ import party.biatch.shiyi.local.BundledModels
 import party.biatch.shiyi.local.LocalEmbeddingProvider
 import party.biatch.shiyi.local.LocalRerankProvider
 import party.biatch.shiyi.local.LocalRuntime
+import party.biatch.shiyi.reminder.AlarmReminderScheduler
+import party.biatch.shiyi.reminder.ReminderSync
+import party.biatch.shiyi.reminder.Reminders
 import party.biatch.shiyi.net.Endpoint
 import party.biatch.shiyi.net.OpenAiChatProvider
 import party.biatch.shiyi.net.SiliconFlowEmbeddingProvider
@@ -59,7 +64,8 @@ class ShiyiApp : Application() {
     }
 }
 
-class AppContainer(app: Application) : UiDeps {
+@OptIn(FlowPreview::class)
+class AppContainer(private val app: Application) : UiDeps {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private val db = AppDatabase.build(app)
 
@@ -92,6 +98,19 @@ class AppContainer(app: Application) : UiDeps {
 
     fun releaseLocalModels() { scope.launch { runtime.release() } }
 
+    /** 日程 → 系统闹钟；事件、记忆或提醒设置有变化就整体同步一次。 */
+    val reminderSync = ReminderSync(app, memories, settings, time)
+
+    init {
+        Reminders.ensureChannel(app)
+        scope.launch {
+            combine(
+                memories.observeActiveUpcomingEvents(),
+                settings.settings.map { Triple(it.remindDayBefore, it.remindHourBefore, it.remindDayBeforeAt) }.distinctUntilChanged(),
+            ) { _, _ -> Unit }.debounce(800).collect { runCatching { reminderSync.sync() } }
+        }
+    }
+
     private var embeddingCache: EmbeddingProvider? = null
     private var rerankCache: RerankProvider? = null
 
@@ -115,7 +134,7 @@ class AppContainer(app: Application) : UiDeps {
     }
 
     override val engine: ChatEngine = DefaultChatEngine(
-        messages, memories, chat, embedding, rerank, settings, time, NoOpReminderScheduler,
+        messages, memories, chat, embedding, rerank, settings, time, AlarmReminderScheduler(scope, reminderSync),
     )
 
     override val maintenance: DataMaintenance =

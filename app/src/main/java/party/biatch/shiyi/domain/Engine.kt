@@ -72,11 +72,25 @@ interface MemoryStore {
     suspend fun addEvent(event: MemoryEvent): Long
     suspend fun eventsBetween(fromMillis: Long, toMillis: Long): List<MemoryEvent>
     suspend fun deleteEvent(id: Long)
+    suspend fun getEvent(id: Long): MemoryEvent?
+    suspend fun updateEvent(event: MemoryEvent)
+    /** 未完成且所属记忆有效的事件：提醒同步、每年重复顺延用。 */
+    suspend fun activeUpcomingEvents(): List<MemoryEvent>
+    fun observeActiveUpcomingEvents(): Flow<List<MemoryEvent>>
 }
 
 /** 对话消息持久化。 */
 interface MessageStore {
     fun observeAll(): Flow<List<ChatMessage>>
+    /** 最近 [limit] 条，按时间正序；对话页分页加载用。 */
+    fun observeLatest(limit: Int): Flow<List<ChatMessage>>
+    fun observeCount(): Flow<Int>
+    /** 内容包含 [query] 的消息，新到旧。 */
+    suspend fun search(query: String, limit: Int): List<ChatMessage>
+    /** 这条消息及之后的条数（用于把它加载进对话页的窗口）。 */
+    suspend fun countFrom(id: Long): Int
+    /** 只清空对话记录，不动记忆库。 */
+    suspend fun clear()
     suspend fun recent(limit: Int): List<ChatMessage>
     suspend fun add(role: Role, content: String, meta: MessageMeta = MessageMeta()): Long
     suspend fun update(id: Long, content: String, meta: MessageMeta)

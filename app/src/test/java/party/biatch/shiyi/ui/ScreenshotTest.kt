@@ -39,6 +39,8 @@ class ScreenshotTest {
     @Test fun chat() { shot("01-chat", false) { ChatScreen(PreviewState) }; shot("01-chat", true) { ChatScreen(PreviewState) } }
     @Test fun memory() { shot("03-memory", false) { MemoryScreen(PreviewState) } }
     @Test fun schedule() { shot("04-schedule", false) { ScheduleScreen(PreviewState) } }
+    @Test fun chatLunar() { shot("01-chat-lunar", false) { ChatScreen(PreviewState.copy(messages = PreviewState.messages.takeLast(2))) } }
+    @Test fun chatSearch() { shot("02-search", false) { ChatScreen(PreviewState.copy(searchQuery = "牙医", searchResults = PreviewState.messages.filter { it.content.contains("牙医") })) } }
     @Test fun settings() { shot("05-settings", false) { SettingsScreen(PreviewState) }; shot("05-settings", true) { SettingsScreen(PreviewState) } }
 
     @Test fun aboutCard() = shot("06-about", false) {

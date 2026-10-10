@@ -70,8 +70,8 @@ class DefaultChatEngine(
 
         emit(EngineEvent.Stage(EngineStage.ANALYZING))
         val candidates = retrieve(userText, 8, state).map { it.memory }
-        val recent = messages.recent(8).filter { it.id != userId && it.id != assistantId }
-            .sortedWith(compareBy({ it.createdAt }, { it.id })).takeLast(6)
+        val recent = messages.recent(Prompts.RECENT_MESSAGES + 2).filter { it.id != userId && it.id != assistantId }
+            .sortedWith(compareBy({ it.createdAt }, { it.id })).takeLast(Prompts.RECENT_MESSAGES)
         val analysis = AnalysisParser.parse(
             chat.complete(ChatRequest(
                 config.chatModel, Prompts.analysis(now, recent, candidates, userText),
@@ -121,6 +121,7 @@ class DefaultChatEngine(
                 chat.stream(ChatRequest(
                     config.chatModel, Prompts.answer(
                         userText, selected, config.activeRelevanceThreshold, time.now(), scheduled, eventsByMemory,
+                        resolvedQuery = query,
                     ),
                     temperature = 0.2,
                 )).collect { delta ->
@@ -189,6 +190,9 @@ class DefaultChatEngine(
                 remembered = remembered.copy(
                     eventId = eventId, eventStartAt = savedEvent.startAt,
                     eventLocation = savedEvent.location, remindAt = savedEvent.remindAt,
+                    eventLunar = savedEvent.lunarMonth?.let { m -> savedEvent.lunarDay?.let { d -> Lunar.label(m, d, savedEvent.lunarLeap) } },
+                    eventRepeat = savedEvent.repeat,
+                    eventAllDay = savedEvent.allDay,
                 )
                 state.meta = state.meta.copy(remembered = state.meta.remembered.dropLast(1) + remembered)
                 messages.update(state.assistantId!!, "", state.meta)

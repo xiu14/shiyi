@@ -146,4 +146,8 @@ class RoomMemoryStore(
     override suspend fun eventsBetween(fromMillis: Long, toMillis: Long) =
         events.between(fromMillis, toMillis).map { it.toDomain() }
     override suspend fun deleteEvent(id: Long) = db.write { events.delete(id) }
+    override suspend fun getEvent(id: Long) = events.get(id)?.toDomain()
+    override suspend fun updateEvent(event: MemoryEvent) = db.write { events.update(EventEntity.from(event)) }
+    override suspend fun activeUpcomingEvents() = events.activeUpcoming().map { it.toDomain() }
+    override fun observeActiveUpcomingEvents() = events.observeActiveUpcoming().map { rows -> rows.map { it.toDomain() } }
 }

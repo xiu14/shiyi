@@ -32,4 +32,15 @@ class RoomMessageStore(
         messages.update(id, content, MessageMetaCodec.encode(meta))
     }
     override suspend fun get(id: Long) = messages.get(id)?.toDomain()
+    override fun observeLatest(limit: Int) = messages.observeLatest(limit).map { rows -> rows.map { it.toDomain() } }
+    override fun observeCount() = messages.observeCount()
+    override suspend fun search(query: String, limit: Int): List<ChatMessage> {
+        val text = query.trim()
+        if (text.isEmpty()) return emptyList()
+        // LIKE 里 % 和 _ 是通配符，按字面搜索要转义
+        val pattern = text.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+        return messages.search(pattern, limit).map { it.toDomain() }
+    }
+    override suspend fun countFrom(id: Long) = messages.countFrom(id)
+    override suspend fun clear() = db.write { messages.clear() }
 }

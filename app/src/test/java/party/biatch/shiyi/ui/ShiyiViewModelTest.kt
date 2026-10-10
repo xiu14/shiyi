@@ -22,6 +22,53 @@ class ShiyiViewModelTest {
         try { body() } finally { store.clear(); runCurrent() }
     }
 
+    @Test fun `对话页先加载最近 60 条，往上滑再加载更早的`() = uiTest {
+        val deps = FakeDeps()
+        deps.messages.items.value = (1L..150L).map { deps.message(it, "消息$it") }
+        val vm = vm(deps)
+        runCurrent()
+        assertEquals(60, vm.state.value.messages.size)
+        assertEquals(91L, vm.state.value.messages.first().id)
+        assertTrue(vm.state.value.hasOlderMessages)
+        vm.loadOlder(); runCurrent()
+        assertEquals(120, vm.state.value.messages.size)
+        vm.loadOlder(); runCurrent()
+        assertEquals(150, vm.state.value.messages.size)
+        assertFalse(vm.state.value.hasOlderMessages)
+        vm.loadOlder(); runCurrent()
+        assertEquals(150, vm.state.value.messages.size)
+    }
+
+    @Test fun `搜索聊天记录并跳到窗口外的消息`() = uiTest {
+        val deps = FakeDeps()
+        deps.messages.items.value = (1L..150L).map { deps.message(it, if (it == 5L) "房东姓赵，电话尾号6688" else "消息$it") }
+        val vm = vm(deps)
+        runCurrent()
+        vm.search(""); runCurrent()
+        assertEquals("", vm.state.value.searchQuery)
+        vm.search("房东"); runCurrent()
+        advanceTimeBy(300); runCurrent()
+        assertEquals(listOf(5L), vm.state.value.searchResults.map { it.id })
+        vm.jumpTo(5); runCurrent()
+        assertNull(vm.state.value.searchQuery)
+        assertEquals(5L, vm.state.value.scrollToMessageId)
+        assertTrue(vm.state.value.messages.any { it.id == 5L })
+        vm.scrolled()
+        assertNull(vm.state.value.scrollToMessageId)
+        vm.search(null)
+        assertNull(vm.state.value.searchQuery)
+    }
+
+    @Test fun `清空对话记录只删消息`() = uiTest {
+        val deps = FakeDeps()
+        deps.messages.items.value = listOf(deps.message(1, "你好"))
+        val vm = vm(deps)
+        runCurrent()
+        vm.clearChat(); runCurrent()
+        assertTrue(vm.state.value.messages.isEmpty())
+        assertEquals("对话记录已清空，记忆不受影响", vm.state.value.notice)
+    }
+
     @Test fun `数据库写入流式前缀不丢增量且结束采用校验后的正文`() = uiTest {
         val deps = FakeDeps()
         val vm = vm(deps)
@@ -172,6 +219,11 @@ private class FakeMessages : MessageStore {
     override suspend fun add(role: Role, content: String, meta: MessageMeta): Long = error("unused")
     override suspend fun update(id: Long, content: String, meta: MessageMeta) = Unit
     override suspend fun get(id: Long) = items.value.firstOrNull { it.id == id }
+    override fun observeLatest(limit: Int): Flow<List<ChatMessage>> = items.map { it.takeLast(limit) }
+    override fun observeCount(): Flow<Int> = items.map { it.size }
+    override suspend fun search(query: String, limit: Int) = items.value.filter { it.content.contains(query) }.reversed().take(limit)
+    override suspend fun countFrom(id: Long) = items.value.count { it.id >= id }
+    override suspend fun clear() { items.value = emptyList() }
 }
 private class FakeSettings : SettingsRepository {
     override val settings = MutableStateFlow(AppSettings())
@@ -222,4 +274,8 @@ private class FakeMemories(now: Long) : MemoryStore {
     override suspend fun addEvent(event: MemoryEvent): Long = error("unused")
     override suspend fun eventsBetween(fromMillis: Long, toMillis: Long): List<MemoryEvent> = emptyList()
     override suspend fun deleteEvent(id: Long) = Unit
+    override suspend fun getEvent(id: Long): MemoryEvent? = null
+    override suspend fun updateEvent(event: MemoryEvent) = Unit
+    override suspend fun activeUpcomingEvents(): List<MemoryEvent> = emptyList()
+    override fun observeActiveUpcomingEvents(): Flow<List<MemoryEvent>> = flowOf(emptyList())
 }

@@ -64,3 +64,30 @@ fun friendlyError(error: Throwable): String = (error as? ProviderException)?.mes
     ProviderException.Kind.NOT_CONFIGURED -> "请先填写服务地址和 Key。"
     else -> "操作失败，请检查设置后重试。"
 }
+
+/** 「已记下」卡片的时间说明：农历日期带上换算出的公历，每年重复标出来。 */
+fun eventWhen(item: RememberedItem, zone: ZoneId): String {
+    val start = item.eventStartAt ?: return ""
+    val date = localDate(start, zone)
+    val clock = if (item.eventAllDay) "" else " ${timeText(start, zone)}"
+    val solar = "${monthDay(date)} ${weekday(date)}$clock"
+    val text = item.eventLunar?.let { "$it（$solar）" } ?: solar
+    return if (item.eventRepeat != EventRepeat.NONE) "每年 · $text" else text
+}
+
+/** 日程的日期说明，例：「农历八月十五 · 每年」；普通日程返回 null。 */
+fun eventRepeatLabel(event: MemoryEvent): String? {
+    val lunar = event.lunarMonth?.let { m -> event.lunarDay?.let { d -> party.biatch.shiyi.engine.Lunar.label(m, d, event.lunarLeap) } }
+    val repeat = if (event.repeat != EventRepeat.NONE) "每年" else null
+    return listOfNotNull(lunar, repeat).joinToString(" · ").ifEmpty { null }
+}
+
+/** 搜索结果摘要：命中处前后各留一些字。 */
+fun searchSnippet(content: String, query: String, context: Int = 24): String {
+    val flat = content.replace(Regex("\\s+"), " ").trim()
+    val at = flat.indexOf(query.trim(), ignoreCase = true)
+    if (at < 0 || flat.length <= context * 3) return flat
+    val start = maxOf(0, at - context)
+    val end = minOf(flat.length, at + query.length + context * 2)
+    return (if (start > 0) "…" else "") + flat.substring(start, end) + (if (end < flat.length) "…" else "")
+}

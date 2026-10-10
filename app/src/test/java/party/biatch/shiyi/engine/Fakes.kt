@@ -130,6 +130,10 @@ internal class InMemoryMemoryStore : MemoryStore {
         return events.values.filter { it.startAt >= fromMillis && it.startAt < toMillis }
     }
     override suspend fun deleteEvent(id: Long) { events.remove(id) }
+    override suspend fun getEvent(id: Long) = events[id]
+    override suspend fun updateEvent(event: MemoryEvent) { events[event.id] = event }
+    override suspend fun activeUpcomingEvents() = events.values.filter { it.status == EventStatus.UPCOMING && rows[it.memoryId]?.active == true }
+    override fun observeActiveUpcomingEvents() = flowOf(events.values.toList())
 }
 
 internal class InMemoryMessageStore : MessageStore {
@@ -148,6 +152,11 @@ internal class InMemoryMessageStore : MessageStore {
         updates += rows.getValue(id)
     }
     override suspend fun get(id: Long) = rows[id]
+    override fun observeLatest(limit: Int) = flowOf(rows.values.toList().takeLast(limit))
+    override fun observeCount() = flowOf(rows.size)
+    override suspend fun search(query: String, limit: Int) = rows.values.filter { it.content.contains(query) }.reversed().take(limit)
+    override suspend fun countFrom(id: Long) = rows.values.count { it.id >= id }
+    override suspend fun clear() { rows.clear() }
     fun assistant() = rows.values.last { it.role == Role.ASSISTANT }
 }
 

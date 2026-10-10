@@ -6,6 +6,7 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.longOrNull
 import party.biatch.shiyi.domain.MemoryCategory
 
@@ -33,6 +34,16 @@ internal data class EventInput(
     val start: String,
     val allDay: Boolean,
     val weekday: String?,
+    /** "yearly" 表示每年重复（生日、纪念日等），否则一次性。 */
+    val repeat: String? = null,
+    /** 用户说的是农历：只用下面的农历字段，公历由代码查表换算。 */
+    val lunar: Boolean = false,
+    val lunarYear: Int? = null,
+    val lunarMonth: Int? = null,
+    val lunarDay: Int? = null,
+    val lunarLeap: Boolean = false,
+    /** 农历事件的时刻 HH:mm，可省略。 */
+    val time: String? = null,
 )
 
 internal object AnalysisParser {
@@ -72,6 +83,13 @@ internal object AnalysisParser {
                     start = it.string("start").orEmpty(),
                     allDay = (it["all_day"] as? JsonPrimitive)?.booleanOrNull ?: false,
                     weekday = it.string("weekday"),
+                    repeat = it.string("repeat")?.lowercase(),
+                    lunar = it.string("calendar")?.lowercase() == "lunar",
+                    lunarYear = (it["lunar_year"] as? JsonPrimitive)?.intOrNull,
+                    lunarMonth = (it["lunar_month"] as? JsonPrimitive)?.intOrNull,
+                    lunarDay = (it["lunar_day"] as? JsonPrimitive)?.intOrNull,
+                    lunarLeap = (it["lunar_leap"] as? JsonPrimitive)?.booleanOrNull ?: false,
+                    time = it.string("time")?.takeIf(String::isNotBlank),
                 )
             }
             MemoryOperation(

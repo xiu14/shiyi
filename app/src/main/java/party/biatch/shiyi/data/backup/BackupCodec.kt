@@ -17,6 +17,11 @@ data class BackupEvent(
     val id: Long, val memoryId: Long, val title: String, val location: String?,
     val startAt: Long, val zoneId: String, val allDay: Boolean,
     val remindAt: List<Long>, val status: EventStatus,
+    // 版本 2 新增；读版本 1 时取默认值
+    val repeat: EventRepeat = EventRepeat.NONE,
+    val lunarMonth: Int? = null, val lunarDay: Int? = null, val lunarLeap: Boolean = false,
+    val remindDayBeforeAt: String? = null,
+    val repeatMonthDay: String? = null,
 )
 
 @Serializable
@@ -32,10 +37,16 @@ data class BackupData(
     val events: List<BackupEvent> = emptyList(),
     val messages: List<BackupMessage> = emptyList(),
     val format: String = "shiyi-backup",
-    val version: Int = 1,
+    val version: Int = BackupCodec.VERSION,
 )
 
 class BackupCodec {
+    companion object {
+        /** 2：事件加入每年重复、农历日期与单独的提醒时刻（0.3.0）。 */
+        const val VERSION = 2
+        private val SUPPORTED = 1..VERSION
+    }
+
     private val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
 
     fun encode(data: BackupData): String {
@@ -48,7 +59,7 @@ class BackupCodec {
         catch (error: Exception) { throw IllegalArgumentException("备份 JSON 格式无效", error) }
         require((root["format"] as? JsonPrimitive)?.contentOrNull == "shiyi-backup") { "不是拾忆备份文件" }
         val version = (root["version"] as? JsonPrimitive)?.intOrNull
-        require(version == 1) { "不支持的备份版本：${version ?: "缺失"}，当前仅支持版本 1" }
+        require(version in SUPPORTED) { "不支持的备份版本：${version ?: "缺失"}，当前支持版本 1–$VERSION" }
         val data = try { json.decodeFromJsonElement<BackupData>(root) }
         catch (error: Exception) { throw IllegalArgumentException("备份数据格式无效", error) }
         validate(data)
@@ -57,7 +68,7 @@ class BackupCodec {
 
     private fun validate(data: BackupData) {
         require(data.format == "shiyi-backup") { "不是拾忆备份文件" }
-        require(data.version == 1) { "不支持的备份版本：${data.version}，当前仅支持版本 1" }
+        require(data.version in SUPPORTED) { "不支持的备份版本：${data.version}，当前支持版本 1–$VERSION" }
         fun validIds(ids: List<Long>) = ids.all { it > 0 } && ids.distinct().size == ids.size
         require(validIds(data.memories.map { it.id }) && validIds(data.events.map { it.id }) &&
             validIds(data.messages.map { it.id })) { "备份包含重复或无效的 ID" }

@@ -9,7 +9,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
 @Database(entities = [MessageEntity::class, MemoryEntity::class, VectorEntity::class,
-    EventEntity::class], version = 1, exportSchema = true)
+    EventEntity::class], version = 2, exportSchema = true)
 abstract class AppDatabase : RoomDatabase() {
     abstract fun memoryDao(): MemoryDao
     abstract fun vectorDao(): VectorDao
@@ -32,6 +32,7 @@ abstract class AppDatabase : RoomDatabase() {
 
     companion object {
         fun build(context: Context): AppDatabase = Room.databaseBuilder(
-            context.applicationContext, AppDatabase::class.java, "shiyi.db").build()
+            context.applicationContext, AppDatabase::class.java, "shiyi.db")
+            .addMigrations(*Migrations.ALL).build()
     }
 }

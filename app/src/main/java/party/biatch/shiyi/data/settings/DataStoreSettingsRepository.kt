@@ -10,6 +10,7 @@ import kotlinx.coroutines.flow.map
 import java.io.IOException
 import party.biatch.shiyi.domain.AppSettings
 import party.biatch.shiyi.domain.Retrieval
+import party.biatch.shiyi.domain.ThemeMode
 import party.biatch.shiyi.domain.SettingsRepository
 
 private val Context.shiyiSettings by preferencesDataStore(name = "settings")
@@ -44,6 +45,7 @@ class DataStoreSettingsRepository(
             prefs[DAY_BEFORE_AT] = value.remindDayBeforeAt
             prefs[HOUR_BEFORE] = value.remindHourBefore
             prefs[DAY_BEFORE] = value.remindDayBefore
+            prefs[THEME] = value.theme.name
         }
     }
 
@@ -82,6 +84,7 @@ class DataStoreSettingsRepository(
             remindDayBeforeAt = prefs[DAY_BEFORE_AT] ?: defaults.remindDayBeforeAt,
             remindHourBefore = prefs[HOUR_BEFORE] ?: defaults.remindHourBefore,
             remindDayBefore = prefs[DAY_BEFORE] ?: defaults.remindDayBefore,
+            theme = prefs[THEME]?.let { name -> ThemeMode.entries.firstOrNull { it.name == name } } ?: defaults.theme,
         )
     }
 
@@ -100,6 +103,7 @@ class DataStoreSettingsRepository(
         val DAY_BEFORE_AT = stringPreferencesKey("remindDayBeforeAt")
         val HOUR_BEFORE = booleanPreferencesKey("remindHourBefore")
         val DAY_BEFORE = booleanPreferencesKey("remindDayBefore")
+        val THEME = stringPreferencesKey("theme")
         val CHAT_KEY = stringPreferencesKey("chatKey")
         val SILICON_KEY = stringPreferencesKey("siliconKey")
     }

@@ -24,9 +24,24 @@ fun ChatScreen(state: UiState, actions: UiActions = UiActions()) {
     val list = rememberLazyListState()
     val messages = state.messages.sortedWith(compareBy<ChatMessage> { it.createdAt }.thenBy { it.id })
     val pending = state.streaming.filterKeys { id -> messages.none { it.id == id } }
-    LaunchedEffect(messages.size, state.streaming) {
-        if (list.layoutInfo.totalItemsCount > 0) list.animateScrollToItem(list.layoutInfo.totalItemsCount - 1)
+    // 行：日期分隔 + 消息；加载更早的消息时前面插入行，按 key 保持当前位置
+    val rows = buildList {
+        messages.forEachIndexed { index, message ->
+            if (index == 0 || localDate(messages[index - 1].createdAt, state.now.zone) != localDate(message.createdAt, state.now.zone)) add(message.id to true)
+            add(message.id to false)
+        }
     }
+    // 只有新消息或流式输出时才滚到底；加载更早的消息不动
+    LaunchedEffect(messages.lastOrNull()?.id, state.streaming) {
+        if (state.scrollToMessageId == null && list.layoutInfo.totalItemsCount > 0) list.animateScrollToItem(list.layoutInfo.totalItemsCount - 1)
+    }
+    LaunchedEffect(state.scrollToMessageId, rows.size) {
+        val target = state.scrollToMessageId ?: return@LaunchedEffect
+        val index = rows.indexOf(target to false)
+        if (index >= 0) { list.scrollToItem(index); actions.scrolled() }
+    }
+    val atTop by remember { derivedStateOf { list.firstVisibleItemIndex == 0 } }
+    LaunchedEffect(atTop, state.hasOlderMessages) { if (atTop && state.hasOlderMessages) actions.loadOlder() }
     Column(Modifier.fillMaxSize().padding(horizontal = 24.dp)) {
         Row(Modifier.fillMaxWidth().padding(top = 16.dp, bottom = 16.dp), verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(16.dp)) {
@@ -46,14 +61,22 @@ fun ChatScreen(state: UiState, actions: UiActions = UiActions()) {
                     }) }
                 }
             }
+            Spacer(Modifier.weight(1f))
+            IconButton(onClick = { actions.search(if (state.searchQuery == null) "" else null) }) {
+                Icon(if (state.searchQuery == null) Icons.Outlined.Search else Icons.Outlined.Close,
+                    if (state.searchQuery == null) "搜索聊天记录" else "关闭搜索", tint = MaterialTheme.colorScheme.primary)
+            }
+        }
+        if (state.searchQuery != null) {
+            SearchPane(state, actions, Modifier.weight(1f))
+            return@Column
         }
         LazyColumn(Modifier.weight(1f).fillMaxWidth(), state = list, verticalArrangement = Arrangement.spacedBy(16.dp), contentPadding = PaddingValues(bottom = 20.dp)) {
             if (messages.isEmpty() && pending.isEmpty()) item { MutedText("告诉我你想记住的事，我会帮你记下。") }
-            messages.forEachIndexed { index, message ->
-                if (index == 0 || localDate(messages[index - 1].createdAt, state.now.zone) != localDate(message.createdAt, state.now.zone)) {
-                    item(key = "date-${message.id}") { DateDivider(dateSeparator(message.createdAt, state.now)) }
-                }
-                item(key = "message-${message.id}") { MessageRow(message, state.streaming[message.id] ?: message.content, state, actions) }
+            items(rows, key = { (id, date) -> if (date) "date-$id" else "message-$id" }) { (id, date) ->
+                val message = messages.first { it.id == id }
+                if (date) DateDivider(dateSeparator(message.createdAt, state.now))
+                else MessageRow(message, state.streaming[message.id] ?: message.content, state, actions)
             }
             pending.forEach { (id, text) -> item(key = "stream-$id") { CitationBody(text) } }
             if (state.sending) item(key = "stage") { MutedText(stageLabel(state.stage), small = true) }
@@ -76,6 +99,27 @@ fun ChatScreen(state: UiState, actions: UiActions = UiActions()) {
             }
         }
         Spacer(Modifier.height(16.dp))
+    }
+}
+
+@Composable
+private fun SearchPane(state: UiState, actions: UiActions, modifier: Modifier) {
+    val query = state.searchQuery.orEmpty()
+    Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        OutlinedTextField(query, { actions.search(it) }, Modifier.fillMaxWidth(), singleLine = true, shape = RoundedCornerShape(16.dp),
+            placeholder = { Text("搜索聊天记录") }, leadingIcon = { Icon(Icons.Outlined.Search, null) })
+        LazyColumn(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (query.isNotBlank() && state.searchResults.isEmpty()) item { MutedText("没有找到包含「$query」的消息", small = true) }
+            items(state.searchResults, key = { it.id }) { message ->
+                Surface(onClick = { actions.jumpTo(message.id) }, shape = RoundedCornerShape(14.dp), color = MaterialTheme.colorScheme.surface,
+                    border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.outline), modifier = Modifier.fillMaxWidth()) {
+                    Column(Modifier.padding(horizontal = 14.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        MutedText((if (message.role == Role.USER) "我 · " else "拾忆 · ") + dateSeparator(message.createdAt, state.now) + " " + timeText(message.createdAt, state.now.zone), small = true)
+                        Text(searchSnippet(message.content, query), style = MaterialTheme.typography.bodyMedium, maxLines = 3)
+                    }
+                }
+            }
+        }
     }
 }
 
@@ -142,7 +186,7 @@ private fun RememberedCard(item: RememberedItem, current: Memory?, undone: Boole
                 item.eventStartAt?.let { timestamp ->
                     val date = localDate(timestamp, state.now.zone)
                     val reminders = item.remindAt.joinToString("、") { reminderText(it, state.now.zone, date) }
-                    MutedText("${weekday(date)} ${timeText(timestamp, state.now.zone)}" + if (reminders.isNotBlank()) " · $reminders 提醒" else "")
+                    MutedText(eventWhen(item, state.now.zone) + if (reminders.isNotBlank()) " · $reminders 提醒" else "")
                 }
             }
         }

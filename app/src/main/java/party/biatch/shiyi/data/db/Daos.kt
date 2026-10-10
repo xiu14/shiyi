@@ -54,6 +54,13 @@ interface EventDao {
     suspend fun between(fromMillis: Long, toMillis: Long): List<EventEntity>
 
     @Insert suspend fun insert(event: EventEntity): Long
+    @Update suspend fun update(event: EventEntity)
+    @Query("SELECT * FROM events WHERE id = :id") suspend fun get(id: Long): EventEntity?
+    /** 提醒同步用：未完成、且所属记忆仍有效的事件。 */
+    @Query("SELECT e.* FROM events e JOIN memories m ON m.id = e.memoryId WHERE e.status = 'UPCOMING' AND m.active = 1 ORDER BY e.startAt, e.id")
+    suspend fun activeUpcoming(): List<EventEntity>
+    @Query("SELECT e.* FROM events e JOIN memories m ON m.id = e.memoryId WHERE e.status = 'UPCOMING' AND m.active = 1 ORDER BY e.startAt, e.id")
+    fun observeActiveUpcoming(): Flow<List<EventEntity>>
     @Query("DELETE FROM events WHERE id = :id") suspend fun delete(id: Long)
     @Query("DELETE FROM events") suspend fun clear()
     @Query("SELECT * FROM events ORDER BY id") suspend fun all(): List<EventEntity>
@@ -69,5 +76,12 @@ interface MessageDao {
     @Query("UPDATE messages SET content = :content, metaJson = :metaJson WHERE id = :id")
     suspend fun update(id: Long, content: String, metaJson: String)
     @Query("DELETE FROM messages") suspend fun clear()
+    @Query("SELECT * FROM (SELECT * FROM messages ORDER BY createdAt DESC, id DESC LIMIT :limit) ORDER BY createdAt, id")
+    fun observeLatest(limit: Int): Flow<List<MessageEntity>>
+    @Query("SELECT COUNT(*) FROM messages") fun observeCount(): Flow<Int>
+    @Query("SELECT * FROM messages WHERE content LIKE '%' || :pattern || '%' ESCAPE '\\' ORDER BY createdAt DESC, id DESC LIMIT :limit")
+    suspend fun search(pattern: String, limit: Int): List<MessageEntity>
+    @Query("SELECT COUNT(*) FROM messages WHERE createdAt > (SELECT createdAt FROM messages WHERE id = :id) OR (createdAt = (SELECT createdAt FROM messages WHERE id = :id) AND id >= :id)")
+    suspend fun countFrom(id: Long): Int
     @Query("SELECT * FROM messages ORDER BY id") suspend fun all(): List<MessageEntity>
 }

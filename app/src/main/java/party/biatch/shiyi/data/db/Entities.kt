@@ -1,5 +1,6 @@
 package party.biatch.shiyi.data.db
 
+import androidx.room.ColumnInfo
 import androidx.room.Entity
 import androidx.room.ForeignKey
 import androidx.room.Index
@@ -53,14 +54,24 @@ data class EventEntity(
     val allDay: Boolean,
     val remindAtCsv: String,
     val status: String,
+    // 版本 2 新增（Migrations.kt）
+    @ColumnInfo(defaultValue = "NONE") val repeatRule: String = EventRepeat.NONE.name,
+    val lunarMonth: Int? = null,
+    val lunarDay: Int? = null,
+    @ColumnInfo(defaultValue = "0") val lunarLeap: Boolean = false,
+    val remindDayBeforeAt: String? = null,
+    val repeatMonthDay: String? = null,
 ) {
     fun toDomain() = MemoryEvent(id, memoryId, title, location, startAt, zoneId, allDay,
         if (remindAtCsv.isEmpty()) emptyList() else remindAtCsv.split(',').map(String::toLong),
-        EventStatus.valueOf(status))
+        EventStatus.valueOf(status),
+        EventRepeat.entries.firstOrNull { it.name == repeatRule } ?: EventRepeat.NONE,
+        lunarMonth, lunarDay, lunarLeap, remindDayBeforeAt, repeatMonthDay)
 
     companion object {
         fun from(event: MemoryEvent) = EventEntity(event.id, event.memoryId, event.title,
             event.location, event.startAt, event.zoneId, event.allDay,
-            event.remindAt.joinToString(","), event.status.name)
+            event.remindAt.joinToString(","), event.status.name, event.repeat.name,
+            event.lunarMonth, event.lunarDay, event.lunarLeap, event.remindDayBeforeAt, event.repeatMonthDay)
     }
 }

@@ -16,13 +16,15 @@ import java.util.Locale
 import kotlin.math.round
 import party.biatch.shiyi.domain.LocalModelState
 import party.biatch.shiyi.domain.Retrieval
+import party.biatch.shiyi.domain.ThemeMode
 import party.biatch.shiyi.domain.activeRelevanceThreshold
 
 private val EmbedModels = listOf("Qwen/Qwen3-Embedding-0.6B", "Qwen/Qwen3-Embedding-4B", "Qwen/Qwen3-Embedding-8B")
 private val RerankModels = listOf("Qwen/Qwen3-Reranker-0.6B", "Qwen/Qwen3-Reranker-4B")
 
 @Composable
-fun SettingsScreen(state: UiState, actions: UiActions = UiActions(), footer: @Composable () -> Unit = {}) {
+fun SettingsScreen(state: UiState, actions: UiActions = UiActions(), notificationsAllowed: Boolean = true, footer: @Composable () -> Unit = {}) {
+    var clearDialog by remember { mutableStateOf(false) }
     var keyDialog by remember { mutableStateOf<Boolean?>(null) }
     var modelDialog by remember { mutableStateOf<Boolean?>(null) }
     var timeDialog by remember { mutableStateOf(false) }
@@ -85,12 +87,23 @@ fun SettingsScreen(state: UiState, actions: UiActions = UiActions(), footer: @Co
                 })
         }
         PaperCard(Modifier.fillMaxWidth()) {
+            SectionHeading("外观")
+            SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+                listOf(ThemeMode.SYSTEM to "跟随系统", ThemeMode.LIGHT to "浅色", ThemeMode.DARK to "深色").forEachIndexed { index, (mode, label) ->
+                    SegmentedButton(selected = state.settings.theme == mode, onClick = { actions.updateSettings { it.copy(theme = mode) } },
+                        shape = SegmentedButtonDefaults.itemShape(index, 3)) { Text(label) }
+                }
+            }
+        }
+        PaperCard(Modifier.fillMaxWidth()) {
             SectionHeading("数据")
             ActionRow("重建向量索引", Icons.Outlined.Storage, state.reindexProgress, !state.busy, actions.reindex)
             HorizontalDivider(thickness = 0.5.dp)
             ActionRow("导出备份", Icons.Outlined.FileDownload, enabled = !state.busy, onClick = actions.exportBackup)
             HorizontalDivider(thickness = 0.5.dp)
             ActionRow("导入备份", Icons.Outlined.FileUpload, enabled = !state.busy, onClick = actions.importBackup)
+            HorizontalDivider(thickness = 0.5.dp)
+            ActionRow("清空对话记录", Icons.Outlined.DeleteSweep, enabled = !state.busy) { clearDialog = true }
         }
         PaperCard(Modifier.fillMaxWidth()) {
             SectionHeading("提醒")
@@ -106,7 +119,18 @@ fun SettingsScreen(state: UiState, actions: UiActions = UiActions(), footer: @Co
                 Text("当天提前 1 小时", Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
                 ReminderSwitch(state.settings.remindHourBefore, !state.busy) { value -> actions.updateSettings { it.copy(remindHourBefore = value) } }
             }
-            MutedText("第二期启用系统通知", small = true)
+            HorizontalDivider(thickness = 0.5.dp)
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text("通知权限", Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+                if (notificationsAllowed) Text("● 已允许", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.secondary)
+                else TextButton(onClick = actions.requestNotifications) { Text("去允许") }
+            }
+            HorizontalDivider(thickness = 0.5.dp)
+            ActionRow("后台与自启动", Icons.Outlined.BatteryChargingFull, onClick = actions.openAppSettings)
+            MutedText("OPPO / ColorOS 请在应用信息里允许「自启动」，耗电管理选「允许后台运行」，否则可能收不到提醒。", small = true)
+            HorizontalDivider(thickness = 0.5.dp)
+            ActionRow("发送测试通知", Icons.Outlined.NotificationsActive, enabled = notificationsAllowed, onClick = actions.testNotification)
+            MutedText("每个日程也可以在「日程」页点开，单独设置前一天提醒的时间。", small = true)
         }
         footer()
         if (state.busy) { LinearProgressIndicator(Modifier.fillMaxWidth()); MutedText("正在处理…") }
@@ -135,6 +159,12 @@ fun SettingsScreen(state: UiState, actions: UiActions = UiActions(), footer: @Co
                 }
             }
         }, confirmButton = { TextButton(onClick = { modelDialog = null }) { Text("关闭") } })
+    }
+    if (clearDialog) {
+        AlertDialog(onDismissRequest = { clearDialog = false }, title = { Text("清空对话记录？") },
+            text = { Text("只删除聊天记录，已记下的记忆和日程都会保留。清空后这些消息上的「撤销」也无法再用。") },
+            confirmButton = { TextButton(onClick = { clearDialog = false; actions.clearChat() }) { Text("清空") } },
+            dismissButton = { TextButton(onClick = { clearDialog = false }) { Text("取消") } })
     }
     if (timeDialog) {
         var time by remember { mutableStateOf(state.settings.remindDayBeforeAt) }

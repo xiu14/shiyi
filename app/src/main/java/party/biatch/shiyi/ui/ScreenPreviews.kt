@@ -31,11 +31,16 @@ internal val PreviewState = UiState(
         ChatMessage(4, Role.ASSISTANT, "你对青霉素过敏 [1]，另外芒果会让你嘴唇发痒 [2]。", stamp(10, 10), MessageMeta(citations = listOf(Citation(1, 1, "青霉素过敏", stamp(3, 2)), Citation(2, 8, "芒果嘴唇发痒", stamp(6, 18))))),
         ChatMessage(5, Role.USER, "我女朋友生日是哪天？", stamp(10, 10), MessageMeta()),
         ChatMessage(6, Role.ASSISTANT, "我没有这方面的记录。要现在告诉我吗？", stamp(10, 10), MessageMeta(noRecord = true)),
+        ChatMessage(7, Role.USER, "我妈生日是农历九月廿一", stamp(10, 10), MessageMeta()),
+        ChatMessage(8, Role.ASSISTANT, "记下了，每年提前一天提醒你。", stamp(10, 10), MessageMeta(remembered = listOf(RememberedItem(11, "用户妈妈的生日是农历九月廿一。", MemoryCategory.RELATION,
+            eventId = 4, eventStartAt = stamp(10, 30, 0), remindAt = listOf(stamp(10, 29, 20)), eventLunar = "农历九月廿一", eventRepeat = EventRepeat.LUNAR_YEARLY, eventAllDay = true)))),
     ),
     events = listOf(
         MemoryEvent(1, 3, "牙医复诊", "徐汇美奥口腔", stamp(10, 17, 15), "Asia/Shanghai", false, listOf(stamp(10, 16, 20), stamp(10, 17, 14)), EventStatus.UPCOMING),
         MemoryEvent(2, 9, "陈默的婚礼", "深圳", stamp(10, 25), "Asia/Shanghai", true, listOf(stamp(10, 24, 20)), EventStatus.UPCOMING),
         MemoryEvent(3, 10, "飞东京 · 5天", null, stamp(11, 8), "Asia/Shanghai", true, listOf(stamp(11, 7, 20)), EventStatus.UPCOMING),
+        MemoryEvent(4, 11, "妈妈生日", null, stamp(10, 30, 0), "Asia/Shanghai", true, listOf(stamp(10, 29, 20)), EventStatus.UPCOMING,
+            EventRepeat.LUNAR_YEARLY, 9, 21, false),
     ),
 )
 @Preview(name = "对话 · 浅色", widthDp = 360, heightDp = 780)

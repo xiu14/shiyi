@@ -2,6 +2,9 @@ package party.biatch.shiyi.domain
 
 import kotlinx.coroutines.flow.Flow
 
+/** 外观：跟随系统、固定浅色「纸本」、固定深色「夜色」。 */
+enum class ThemeMode { SYSTEM, LIGHT, DARK }
+
 /** 向量与重排在哪里运行。 */
 enum class Retrieval { LOCAL, CLOUD }
 
@@ -26,6 +29,7 @@ data class AppSettings(
     val remindDayBeforeAt: String = "20:00",
     val remindHourBefore: Boolean = true,
     val remindDayBefore: Boolean = true,
+    val theme: ThemeMode = ThemeMode.SYSTEM,
 )
 
 /** 本地向量与硅基流动 Qwen3-Embedding-0.6B 的向量一致（逐条余弦 ≥ 0.9994），共用这个 modelId。 */

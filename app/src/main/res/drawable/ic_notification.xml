@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 通知栏小图标：取启动图标单色层（方印书签）的中间部分 -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp" android:height="24dp" android:viewportWidth="46" android:viewportHeight="46">
+    <group android:translateX="-31" android:translateY="-31">
+        <path android:fillColor="#FFFFFFFF" android:fillType="evenOdd"
+            android:pathData="M44,33h20a11,11 0,0 1,11 11v20a11,11 0,0 1,-11 11h-20a11,11 0,0 1,-11 -11v-20a11,11 0,0 1,11 -11z M47,42v25l7,-5.5l7,5.5v-25z" />
+    </group>
+</vector>

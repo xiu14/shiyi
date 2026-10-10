@@ -32,6 +32,13 @@ data class UiState(
     val editError: String? = null,
     val citation: Pair<Citation, Memory?>? = null,
     val localModels: LocalModelState = LocalModelState.Missing,
+    /** 对话页窗口之外还有更早的消息。 */
+    val hasOlderMessages: Boolean = false,
+    /** null 表示不在搜索。 */
+    val searchQuery: String? = null,
+    val searchResults: List<ChatMessage> = emptyList(),
+    /** 点了搜索结果后，对话页滚动到这条消息。 */
+    val scrollToMessageId: Long? = null,
 )
 
 /** Callback defaults let previews render the same screens without repositories. */
@@ -53,17 +60,34 @@ data class UiActions(
     val exportBackup: () -> Unit = {},
     val importBackup: () -> Unit = {},
     val installModels: () -> Unit = {},
+    val loadOlder: () -> Unit = {},
+    val search: (String?) -> Unit = {},
+    val jumpTo: (Long) -> Unit = {},
+    val scrolled: () -> Unit = {},
+    val clearChat: () -> Unit = {},
+    /** 单独设置某个日程「前一天提醒」的时刻；null 表示跟随默认。 */
+    val setEventRemind: (Long, String?) -> Unit = { _, _ -> },
+    val requestNotifications: () -> Unit = {},
+    val testNotification: () -> Unit = {},
+    val openAppSettings: () -> Unit = {},
 )
+
+private const val PAGE = 60
+private const val SEARCH_LIMIT = 50
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class ShiyiViewModel(private val deps: UiDeps, private val workDispatcher: CoroutineDispatcher = Dispatchers.IO) : ViewModel() {
     private val mutable = MutableStateFlow(UiState(now = deps.time.now()))
     val state: StateFlow<UiState> = mutable.asStateFlow()
+    private val messageLimit = MutableStateFlow(PAGE)
+    private var searchJob: Job? = null
 
     init {
-        viewModelScope.launch { deps.messages.observeAll().collect { messages ->
-            mutable.update { it.copy(messages = messages) }
-        } }
+        viewModelScope.launch {
+            combine(messageLimit.flatMapLatest { deps.messages.observeLatest(it) }, deps.messages.observeCount()) { messages, total ->
+                messages to (total > messages.size)
+            }.collect { (messages, older) -> mutable.update { it.copy(messages = messages, hasOlderMessages = older) } }
+        }
         viewModelScope.launch { deps.memories.observeActive().collect { value -> mutable.update { it.copy(memories = value) } } }
         viewModelScope.launch { deps.memories.observeReplacedIds().collect { value -> mutable.update { it.copy(replacedIds = value) } } }
         viewModelScope.launch { deps.settings.settings.collect { value -> mutable.update { it.copy(settings = value) } } }
@@ -114,6 +138,34 @@ class ShiyiViewModel(private val deps: UiDeps, private val workDispatcher: Corou
         } }
     }
     fun installModels() = deps.localModels.install()
+    fun loadOlder() { if (state.value.hasOlderMessages) messageLimit.update { it + PAGE } }
+    fun search(query: String?) {
+        searchJob?.cancel()
+        mutable.update { it.copy(searchQuery = query, searchResults = if (query.isNullOrBlank()) emptyList() else it.searchResults) }
+        if (query.isNullOrBlank()) return
+        searchJob = viewModelScope.launch {
+            delay(250)
+            val results = withContext(workDispatcher) { deps.messages.search(query, SEARCH_LIMIT) }
+            mutable.update { if (it.searchQuery == query) it.copy(searchResults = results) else it }
+        }
+    }
+    fun jumpTo(id: Long) = operation {
+        // 把这条消息纳入窗口，再让对话页滚过去
+        val needed = deps.messages.countFrom(id) + 10
+        messageLimit.update { maxOf(it, needed) }
+        mutable.update { it.copy(searchQuery = null, searchResults = emptyList(), scrollToMessageId = id) }
+    }
+    fun scrolled() { mutable.update { it.copy(scrollToMessageId = null) } }
+    fun clearChat() = maintenance {
+        deps.messages.clear()
+        messageLimit.value = PAGE
+        mutable.update { it.copy(notice = "对话记录已清空，记忆不受影响") }
+    }
+    fun setEventRemind(id: Long, at: String?) = operation {
+        val event = deps.memories.getEvent(id) ?: error("Event missing")
+        // 提醒时刻由提醒同步按新设置重算并登记闹钟
+        deps.memories.updateEvent(event.copy(remindDayBeforeAt = at))
+    }
     fun undo(id: Long) = operation { deps.engine.undo(id) }
     fun pin(memory: Memory) = operation { deps.memories.setPinned(memory.id, !memory.pinned) }
     fun delete(id: Long) = operation { deps.memories.deactivate(id) }

@@ -176,6 +176,10 @@ private class LiveMemoryStore : MemoryStore {
     override suspend fun addEvent(event: MemoryEvent): Long { val id = nextEvent++; events[id] = event.copy(id = id); return id }
     override suspend fun eventsBetween(fromMillis: Long, toMillis: Long) = events.values.filter { it.startAt in fromMillis..toMillis }
     override suspend fun deleteEvent(id: Long) { events.remove(id) }
+    override suspend fun getEvent(id: Long) = events[id]
+    override suspend fun updateEvent(event: MemoryEvent) { events[event.id] = event }
+    override suspend fun activeUpcomingEvents() = events.values.toList()
+    override fun observeActiveUpcomingEvents() = flowOf(events.values.toList())
 }
 
 private class LiveMessageStore : MessageStore {
@@ -188,4 +192,9 @@ private class LiveMessageStore : MessageStore {
     }
     override suspend fun update(id: Long, content: String, meta: MessageMeta) { rows[id]?.let { rows[id] = it.copy(content = content, meta = meta) } }
     override suspend fun get(id: Long) = rows[id]
+    override fun observeLatest(limit: Int) = flowOf(rows.values.toList().takeLast(limit))
+    override fun observeCount() = flowOf(rows.size)
+    override suspend fun search(query: String, limit: Int) = rows.values.filter { it.content.contains(query) }.reversed().take(limit)
+    override suspend fun countFrom(id: Long) = rows.values.count { it.id >= id }
+    override suspend fun clear() { rows.clear() }
 }
