@@ -21,3 +21,6 @@ eval/results/raw/
 *.onnx
 *.zip
 *.bak.*
+
+# Gradle
+.kotlin/

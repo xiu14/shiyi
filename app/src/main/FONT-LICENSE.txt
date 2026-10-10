@@ -1,0 +1,1 @@
+noto_serif_sc_semibold.otf：Noto Serif SC SemiBold 子集（仅标题与日期数字字形），SIL Open Font License 1.1，来源 https://github.com/notofonts/noto-cjk

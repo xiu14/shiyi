@@ -1,0 +1,10 @@
+已完成第 3 轮设计稿，使用内置 imagegen 逐页生成，并以 Round 2 为布局参考、Round 1 A 为质感参考。
+
+- [01-chat-light.png](/root/workspace/memory-assistant/design/round3/01-chat-light.png)
+- [02-chat-dark.png](/root/workspace/memory-assistant/design/round3/02-chat-dark.png)
+- [03-memory-light.png](/root/workspace/memory-assistant/design/round3/03-memory-light.png)
+- [04-schedule-light.png](/root/workspace/memory-assistant/design/round3/04-schedule-light.png)
+- [05-settings-light.png](/root/workspace/memory-assistant/design/round3/05-settings-light.png)
+- [QA.md](/root/workspace/memory-assistant/design/round3/QA.md)
+
+全部图片均为 1080×2340、RGB PNG。已逐张检查中文、日期星期、通知结构、时间线对齐、图钉和提醒行高；未改动 `design/round3/` 以外的文件。
