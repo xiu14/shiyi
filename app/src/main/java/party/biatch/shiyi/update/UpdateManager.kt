@@ -25,8 +25,8 @@ data class UpdateInfo(
 )
 
 /**
- * 应用内更新，对接 filesite 发布服务器（见 /root/workspace/app-update-api.md）：
- * GET /api/version/<app> → 比较 versionCode → 下载 apkUrl → 校验 sha256 与大小 → 调起系统安装。
+ * 应用内更新，对接 GitHub Release（.github/workflows/build.yml 发布时附带 version.json）：
+ * GET releases/latest/download/version.json → 比较 versionCode → 下载 apkUrl → 校验 sha256 与大小 → 调起系统安装。
  */
 class UpdateManager(private val context: Context) {
     private val client = OkHttpClient.Builder()
@@ -42,9 +42,9 @@ class UpdateManager(private val context: Context) {
 
     /** 有更新时返回新版本信息；已是最新或从未发布时返回 null。 */
     suspend fun check(): UpdateInfo? = withContext(Dispatchers.IO) {
-        val request = Request.Builder().url("$SERVER/api/version/$APP_ID").header("Cache-Control", "no-store").build()
+        val request = Request.Builder().url(VERSION_URL).header("Cache-Control", "no-store").build()
         client.newCall(request).execute().use { response ->
-            if (response.code == 404) return@use null // 从未发布
+            if (response.code == 404) return@use null // 还没有发布过 Release
             check(response.isSuccessful) { "更新服务器返回 ${response.code}" }
             val json = JSONObject(response.body?.string().orEmpty())
             val info = UpdateInfo(
@@ -55,7 +55,7 @@ class UpdateManager(private val context: Context) {
                 sha256 = json.optString("sha256").lowercase(),
                 changelog = json.optString("changelog"),
             )
-            require(info.apkUrl.startsWith("$SERVER/")) { "更新地址不属于更新服务器" }
+            require(info.apkUrl.startsWith(DOWNLOAD_PREFIX)) { "更新地址不属于拾忆的 GitHub Release" }
             info.takeIf { it.versionCode > currentVersionCode }
         }
     }
@@ -116,8 +116,10 @@ class UpdateManager(private val context: Context) {
     }
 
     companion object {
-        const val SERVER = "https://files.biatch.party"
-        /** 发布服务器上的应用代号：versions/<APP_ID>.json */
-        const val APP_ID = "shiyi"
+        const val REPO = "https://github.com/xiu14/shiyi"
+        /** 最新 Release 附带的版本信息；GitHub 会 302 到实际文件，OkHttp 自动跟随。 */
+        const val VERSION_URL = "$REPO/releases/latest/download/version.json"
+        /** 安装包只接受本仓库 Release 里的文件。 */
+        const val DOWNLOAD_PREFIX = "$REPO/releases/download/"
     }
 }
