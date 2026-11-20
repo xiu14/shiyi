@@ -12,6 +12,7 @@ import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.stateIn
 import party.biatch.shiyi.data.RoomMemoryStore
@@ -87,11 +88,17 @@ class AppContainer(private val app: Application) : UiDeps {
     private val localEmbedding = LocalEmbeddingProvider(runtime)
     private val localRerank = LocalRerankProvider(runtime)
 
+    /** 界面打开过。闹钟、开机广播在后台拉起进程时不预加载模型，免得 2 GB 内存让系统直接杀掉进程。 */
+    private val foreground = MutableStateFlow(false)
+
+    fun onForeground() { foreground.value = true }
+
     init {
-        // 模型就绪且选择本机运行时预加载，避免第一次提问等十几秒
+        // 模型就绪、选择本机运行且界面打开时预加载，避免第一次提问等十几秒
         scope.launch {
-            combine(bundled.state, snapshot) { models, config -> models == LocalModelState.Ready && config.retrieval == Retrieval.LOCAL }
-                .distinctUntilChanged().filter { it }
+            combine(bundled.state, snapshot, foreground) { models, config, visible ->
+                visible && models == LocalModelState.Ready && config.retrieval == Retrieval.LOCAL
+            }.distinctUntilChanged().filter { it }
                 .collect { runCatching { runtime.warmUp() } }
         }
     }

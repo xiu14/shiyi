@@ -36,4 +36,9 @@ class MainActivity : ComponentActivity() {
             ShiyiTheme(darkTheme = dark) { ShiyiNavHost(deps) }
         }
     }
+
+    override fun onStart() {
+        super.onStart()
+        (application as ShiyiApp).container.onForeground()
+    }
 }
