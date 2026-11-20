@@ -47,7 +47,8 @@ interface VectorDao {
 
 @Dao
 interface EventDao {
-    @Query("SELECT * FROM events WHERE status = 'UPCOMING' AND startAt >= :fromMillis ORDER BY startAt, id")
+    /** 日程页用：所属记忆被删除（软删除）或被更新取代后，事件不再显示。 */
+    @Query("SELECT e.* FROM events e JOIN memories m ON m.id = e.memoryId WHERE e.status = 'UPCOMING' AND m.active = 1 AND e.startAt >= :fromMillis ORDER BY e.startAt, e.id")
     fun observeUpcoming(fromMillis: Long): Flow<List<EventEntity>>
 
     @Query("SELECT * FROM events WHERE startAt >= :fromMillis AND startAt <= :toMillis ORDER BY startAt, id")
