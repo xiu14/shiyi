@@ -53,6 +53,14 @@ android {
     // 模型必须不压缩存放，否则 2 GB 的资源解压读取很慢
     androidResources { noCompress += listOf("onnx", "json", "txt") }
 
+    // CI 用 SHIYI_DEBUG_KEYSTORE 指定与已安装版本相同的 debug.keystore（口令和别名是 debug 默认值），
+    // 不依赖 ~/.android 的位置；没设置时用本机默认的 debug 密钥
+    signingConfigs {
+        getByName("debug") {
+            System.getenv("SHIYI_DEBUG_KEYSTORE")?.takeIf { it.isNotBlank() }?.let { storeFile = file(it) }
+        }
+    }
+
     buildTypes {
         release {
             isMinifyEnabled = false
