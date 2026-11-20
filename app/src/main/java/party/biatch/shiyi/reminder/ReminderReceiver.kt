@@ -35,6 +35,8 @@ class ReminderReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         val container = (context.applicationContext as ShiyiApp).container
         val segments = intent.data?.pathSegments.orEmpty()
+        // 先登记送达，之后的同步就不会把它当成错过的提醒补发，也不会因闹钟提前响而重新登记
+        if (intent.data?.host == "reminder" && segments.size == 2) container.reminderSync.markFired(intent.data!!)
         val pending = goAsync()
         receiverScope.launch {
             try {
