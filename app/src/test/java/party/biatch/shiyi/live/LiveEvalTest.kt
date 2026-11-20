@@ -36,9 +36,10 @@ class LiveEvalTest {
     @Test
     fun liveEval() = runBlocking {
         assumeTrue(System.getenv("SHIYI_LIVE") == "1")
+        val baseUrl = requireNotNull(System.getenv("SHIYI_LIVE_BASE_URL")) { "设置 SHIYI_LIVE_BASE_URL 为对话服务地址" }
         val chatKey = File("/root/.config/newapi/api-key").readText().trim()
         val siliconKey = File("/root/.config/siliconflow/api-key").readText().trim()
-        val settings = LiveSettings(AppSettings(chatBaseUrl = "https://api.example.com", chatModel = model))
+        val settings = LiveSettings(AppSettings(chatBaseUrl = baseUrl, chatModel = model))
         val chat = OpenAiChatProvider({ Endpoint(settings.value.chatBaseUrl, chatKey) })
         val silicon = suspend { Endpoint(settings.value.siliconBaseUrl, siliconKey) }
         val embedding = SiliconFlowEmbeddingProvider(settings.value.embedModel, silicon)

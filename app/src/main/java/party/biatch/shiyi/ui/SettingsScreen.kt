@@ -36,6 +36,7 @@ fun SettingsScreen(state: UiState, actions: UiActions = UiActions(), notificatio
         PaperCard(Modifier.fillMaxWidth()) {
             SectionHeading("对话模型", "NEW API")
             OutlinedTextField(baseUrl, { baseUrl = it }, Modifier.fillMaxWidth(), label = { Text("Base URL") }, singleLine = true,
+                placeholder = { Text("https://你的服务地址") },
                 enabled = !state.busy, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri), shape = RoundedCornerShape(12.dp))
             if (baseUrl != state.settings.chatBaseUrl) TextButton(onClick = { actions.updateSettings { it.copy(chatBaseUrl = baseUrl.trim()) } }, enabled = !state.busy) { Text("保存地址") }
             KeyField(state.chatKeyMask, enabled = !state.busy) { keyDialog = true }

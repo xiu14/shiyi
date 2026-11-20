@@ -9,7 +9,8 @@ enum class ThemeMode { SYSTEM, LIGHT, DARK }
 enum class Retrieval { LOCAL, CLOUD }
 
 data class AppSettings(
-    val chatBaseUrl: String = "https://api.example.com",
+    /** 不预填：用户在设置里填自己的 OpenAI 兼容服务地址。 */
+    val chatBaseUrl: String = "",
     val chatModel: String = "",
     /** 最近一次「拉取模型」的结果，供设置页单选。 */
     val chatModels: List<String> = emptyList(),
