@@ -31,6 +31,14 @@ val prepareModelAssets by tasks.registering {
     }
 }
 
+/** Robolectric 运行 SDK 34 所需的 android-all；升级 Robolectric 或换 SDK 时同步改这里。 */
+val robolectricRuntime: Configuration by configurations.creating { isTransitive = false }
+val robolectricRuntimeDir = layout.buildDirectory.dir("robolectric-runtime")
+val prepareRobolectricRuntime by tasks.registering(Sync::class) {
+    from(robolectricRuntime)
+    into(robolectricRuntimeDir)
+}
+
 android {
     namespace = "party.biatch.shiyi"
     compileSdk = 36
@@ -77,7 +85,14 @@ android {
         unitTests.isReturnDefaultValues = true
         // Robolectric 截图测试需要资源（字体）；record 模式直接写出 PNG
         unitTests.isIncludeAndroidResources = true
-        unitTests.all { it.systemProperty("roborazzi.test.record", "true") }
+        unitTests.all {
+            it.systemProperty("roborazzi.test.record", "true")
+            // Robolectric 默认在测试时自己从 Maven Central 下载 android-all，CI 上常被限流（429）。
+            // 改由 Gradle 下载（进 Gradle 缓存），测试离线读取。
+            it.dependsOn(prepareRobolectricRuntime)
+            it.systemProperty("robolectric.offline", "true")
+            it.systemProperty("robolectric.dependency.dir", robolectricRuntimeDir.get().asFile.absolutePath)
+        }
     }
 }
 
@@ -125,6 +140,7 @@ dependencies {
     testImplementation("androidx.compose.ui:ui-test-junit4")
     debugImplementation("androidx.compose.ui:ui-test-manifest")
     testImplementation("org.robolectric:robolectric:4.14.1")
+    robolectricRuntime("org.robolectric:android-all-instrumented:14-robolectric-10818077-i7")
     testImplementation("io.github.takahirom.roborazzi:roborazzi:1.39.0")
     testImplementation("io.github.takahirom.roborazzi:roborazzi-compose:1.39.0")
 }
