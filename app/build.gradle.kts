@@ -31,13 +31,18 @@ val prepareModelAssets by tasks.registering {
     }
 }
 
-/** Robolectric 运行所需的 android-all（测试用 SDK 34，另需最高的 35）；升级 Robolectric 时同步改这里。 */
-val robolectricRuntime: Configuration by configurations.creating { isTransitive = false }
+/**
+ * Robolectric 运行所需的 android-all（测试用 SDK 34，离线模式另需它支持的最高 SDK 35）；升级 Robolectric 时同步改这里。
+ * 同一模块的不同版本放进同一个配置会被 Gradle 当作版本冲突只留最高版，所以每个单独解析。
+ */
+val robolectricRuntimeVersions = listOf("14-robolectric-10818077-i7", "15-robolectric-12650502-i7")
 val robolectricRuntimeDir = layout.buildDirectory.dir("robolectric-runtime")
 val prepareRobolectricRuntime by tasks.registering(Sync::class) {
-    from(robolectricRuntime)
+    robolectricRuntimeVersions.forEach { version ->
+        from(configurations.detachedConfiguration(
+            dependencies.create("org.robolectric:android-all-instrumented:$version")).apply { isTransitive = false })
+    }
     into(robolectricRuntimeDir)
-    doLast { destinationDir.listFiles()?.forEach { println("robolectric runtime: ${it.name} ${it.length()}") } }
 }
 
 android {
@@ -141,9 +146,6 @@ dependencies {
     testImplementation("androidx.compose.ui:ui-test-junit4")
     debugImplementation("androidx.compose.ui:ui-test-manifest")
     testImplementation("org.robolectric:robolectric:4.14.1")
-    robolectricRuntime("org.robolectric:android-all-instrumented:14-robolectric-10818077-i7")
-    // 离线模式下 Robolectric 还会找它支持的最高 SDK（35）
-    robolectricRuntime("org.robolectric:android-all-instrumented:15-robolectric-12650502-i7")
     testImplementation("io.github.takahirom.roborazzi:roborazzi:1.39.0")
     testImplementation("io.github.takahirom.roborazzi:roborazzi-compose:1.39.0")
 }
