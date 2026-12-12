@@ -146,6 +146,56 @@ class DefaultChatEngineTest {
         assertEquals("已更新。", messages.assistant().content)
     }
 
+    private fun birthday(memoryId: Long, startAt: Long = now.plusDays(10).toInstant().toEpochMilli(),
+        repeat: EventRepeat = EventRepeat.LUNAR_YEARLY) = MemoryEvent(
+        0, memoryId, "妈妈生日", null, startAt, "Asia/Shanghai", true, emptyList(), EventStatus.UPCOMING,
+        repeat = repeat, lunarMonth = 11, lunarDay = 3, remindMuted = true,
+    )
+
+    @Test fun updateWithoutEventCarriesOverUpcomingEventsAndUndoKeepsOriginal() = runTest {
+        val old = memories.seed("用户妈妈的生日是农历十一月初三。", MemoryCategory.RELATION)
+        val original = memories.addEvent(birthday(old.id))
+        // 已过去的一次性事件不沿用
+        memories.addEvent(birthday(old.id, now.minusDays(1).toInstant().toEpochMilli(), EventRepeat.NONE))
+        chat.analysis = """{"intent":"remember","operations":[{"op":"update","target_id":${old.id},"content":"用户妈妈的生日是农历十一月初三，喜欢吃长寿面。","category":"RELATION"}],"reply":"已更新。"}"""
+        val engine = engine()
+        engine.handle("妈妈生日喜欢吃长寿面").toList()
+        val item = messages.assistant().meta.remembered.single()
+        val copy = memories.eventsOf(item.memoryId).single()
+        assertEquals(birthday(item.memoryId).copy(id = copy.id), copy)
+        assertEquals(copy.id, item.eventId)
+        assertEquals("农历冬月初三", item.eventLunar)
+        assertEquals(EventRepeat.LUNAR_YEARLY, item.eventRepeat)
+        assertEquals(listOf(copy), reminders.scheduled)
+        assertEquals(2, memories.eventsOf(old.id).size)
+
+        engine.undo(messages.assistant().id)
+        assertTrue(memories.eventsOf(item.memoryId).isEmpty())
+        assertTrue(memories.rows.getValue(old.id).active)
+        assertEquals(original, memories.eventsOf(old.id).first().id)
+    }
+
+    @Test fun updateWithNewEventDoesNotCarryOldOnes() = runTest {
+        val old = memories.seed("用户10月17日15点去徐汇复诊。", MemoryCategory.EVENT)
+        memories.addEvent(birthday(old.id).copy(title = "牙医复诊", repeat = EventRepeat.NONE, lunarMonth = null, lunarDay = null))
+        chat.analysis = """{"intent":"remember","operations":[{"op":"update","target_id":${old.id},"content":"用户10月18日15点去徐汇复诊。","category":"EVENT","event":{"title":"牙医复诊","location":"徐汇","start":"2026-10-18T15:00","all_day":false}}],"reply":"已改好。"}"""
+        engine().handle("复诊改到18号").toList()
+        val item = messages.assistant().meta.remembered.single()
+        val event = memories.eventsOf(item.memoryId).single()
+        assertEquals(ZonedDateTime.parse("2026-10-18T15:00:00+08:00[Asia/Shanghai]").toInstant().toEpochMilli(), event.startAt)
+        assertFalse(event.remindMuted)
+    }
+
+    @Test fun updateWithUnrecognizedEventFallsBackToOldEvent() = runTest {
+        val old = memories.seed("用户妈妈的生日是农历十一月初三。", MemoryCategory.RELATION)
+        memories.addEvent(birthday(old.id))
+        chat.analysis = """{"intent":"remember","operations":[{"op":"update","target_id":${old.id},"content":"用户妈妈的生日是农历十一月初三，喜欢吃长寿面。","category":"RELATION","event":{"title":"妈妈生日","start":"不知道"}}],"reply":"已更新。"}"""
+        engine().handle("妈妈生日喜欢吃长寿面").toList()
+        val item = messages.assistant().meta.remembered.single()
+        assertEquals("事件时间无法识别，请确认", item.warning)
+        assertEquals(item.eventId, memories.eventsOf(item.memoryId).single().id)
+    }
+
     @Test fun ignoresUnknownTargetsAndDeletesOnlyCandidateWithoutEmbeddingDocuments() = runTest {
         val old = memories.seed()
         val other = memories.seed("用户喜欢茶。")

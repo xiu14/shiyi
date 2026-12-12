@@ -1,6 +1,7 @@
 package party.biatch.shiyi
 
 import android.app.Application
+import android.content.Context
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.Dispatchers
@@ -71,7 +72,8 @@ class AppContainer(private val app: Application) : UiDeps {
     private val db = AppDatabase.build(app)
 
     override val settings: SettingsRepository = DataStoreSettingsRepository(app)
-    override val memories: MemoryStore = RoomMemoryStore(db)
+    private val roomMemories = RoomMemoryStore(db)
+    override val memories: MemoryStore = roomMemories
     override val messages: MessageStore = RoomMessageStore(db)
     override val time = TimeSource { ZonedDateTime.now() }
 
@@ -111,6 +113,14 @@ class AppContainer(private val app: Application) : UiDeps {
     init {
         Reminders.ensureChannel(app)
         scope.launch {
+            // 一次性补回更新记忆时丢在旧记忆名下的日程；补回后事件流变化会触发下面的提醒同步
+            val repairs = app.getSharedPreferences("repairs", Context.MODE_PRIVATE)
+            if (!repairs.getBoolean(CARRY_OVER_EVENTS, false)) {
+                runCatching { roomMemories.carryOverSupersededEvents(System.currentTimeMillis()) }
+                    .onSuccess { repairs.edit().putBoolean(CARRY_OVER_EVENTS, true).apply() }
+            }
+        }
+        scope.launch {
             combine(
                 memories.observeActiveUpcomingEvents(),
                 settings.settings.map { Triple(it.remindDayBefore, it.remindHourBefore, it.remindDayBeforeAt) }.distinctUntilChanged(),
@@ -146,4 +156,8 @@ class AppContainer(private val app: Application) : UiDeps {
 
     override val maintenance: DataMaintenance =
         AppMaintenance(memories, embedding, BackupManager(db, BackupCodec()), chat)
+
+    private companion object {
+        const val CARRY_OVER_EVENTS = "carry_over_superseded_events"
+    }
 }

@@ -16,6 +16,7 @@ import party.biatch.shiyi.domain.ChatRequest
 import party.biatch.shiyi.domain.EmbeddingProvider
 import party.biatch.shiyi.domain.EngineEvent
 import party.biatch.shiyi.domain.EngineStage
+import party.biatch.shiyi.domain.EventRepeat
 import party.biatch.shiyi.domain.EventStatus
 import party.biatch.shiyi.domain.Memory
 import party.biatch.shiyi.domain.MemoryCategory
@@ -171,6 +172,14 @@ class DefaultChatEngine(
                 continue
             }
             val planned = operation.event?.let { EventPlanner.plan(it, userText, time.now(), config) }
+            // 更新时没给出（或没能识别）新时间：旧记忆的日程沿用到新记忆上，否则旧记忆停用后日程和提醒都会消失。
+            // 复制而不是改挂，撤销时删掉新记忆（级联删副本）、恢复旧记忆，原日程原样回来。
+            val carried = if (operation.kind == OperationKind.UPDATE && planned?.event == null) {
+                val nowMillis = time.now().toInstant().toEpochMilli()
+                memories.eventsOf(operation.targetId!!).filter {
+                    it.status == EventStatus.UPCOMING && (it.repeat != EventRepeat.NONE || it.startAt >= nowMillis)
+                }
+            } else emptyList()
             val memoryId = if (operation.kind == OperationKind.UPDATE) {
                 memories.supersede(operation.targetId!!, operation.content, operation.category, userId, vector!!, provider!!.modelId)
             } else {
@@ -184,9 +193,13 @@ class DefaultChatEngine(
             state.meta = state.meta.copy(remembered = state.meta.remembered + remembered)
             // 保存已完成的变更，后续回答服务失败或在回答阶段取消时仍能从消息撤销。
             messages.update(state.assistantId!!, "", state.meta)
-            planned?.event?.let { event ->
-                val savedEvent = event.copy(memoryId = memoryId)
+            val newEvents = planned?.event?.let(::listOf) ?: carried
+            newEvents.forEachIndexed { index, event ->
+                val savedEvent = event.copy(id = 0, memoryId = memoryId)
                 val eventId = memories.addEvent(savedEvent)
+                reminders.schedule(savedEvent.copy(id = eventId))
+                // 一条记录只展示一个日程；沿用多个时其余的照样写入
+                if (index > 0) return@forEachIndexed
                 remembered = remembered.copy(
                     eventId = eventId, eventStartAt = savedEvent.startAt,
                     eventLocation = savedEvent.location, remindAt = savedEvent.remindAt,
@@ -196,7 +209,6 @@ class DefaultChatEngine(
                 )
                 state.meta = state.meta.copy(remembered = state.meta.remembered.dropLast(1) + remembered)
                 messages.update(state.assistantId!!, "", state.meta)
-                reminders.schedule(savedEvent.copy(id = eventId))
             }
         }
     }

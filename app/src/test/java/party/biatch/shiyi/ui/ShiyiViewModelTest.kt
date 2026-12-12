@@ -275,6 +275,7 @@ private class FakeMemories(now: Long) : MemoryStore {
     override suspend fun eventsBetween(fromMillis: Long, toMillis: Long): List<MemoryEvent> = emptyList()
     override suspend fun deleteEvent(id: Long) = Unit
     override suspend fun getEvent(id: Long): MemoryEvent? = null
+    override suspend fun eventsOf(memoryId: Long): List<MemoryEvent> = emptyList()
     override suspend fun updateEvent(event: MemoryEvent) = Unit
     override suspend fun activeUpcomingEvents(): List<MemoryEvent> = emptyList()
     override fun observeActiveUpcomingEvents(): Flow<List<MemoryEvent>> = flowOf(emptyList())

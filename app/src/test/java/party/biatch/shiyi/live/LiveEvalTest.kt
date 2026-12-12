@@ -178,6 +178,7 @@ private class LiveMemoryStore : MemoryStore {
     override suspend fun eventsBetween(fromMillis: Long, toMillis: Long) = events.values.filter { it.startAt in fromMillis..toMillis }
     override suspend fun deleteEvent(id: Long) { events.remove(id) }
     override suspend fun getEvent(id: Long) = events[id]
+    override suspend fun eventsOf(memoryId: Long) = events.values.filter { it.memoryId == memoryId }
     override suspend fun updateEvent(event: MemoryEvent) { events[event.id] = event }
     override suspend fun activeUpcomingEvents() = events.values.toList()
     override fun observeActiveUpcomingEvents() = flowOf(events.values.toList())

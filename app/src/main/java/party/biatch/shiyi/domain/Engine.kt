@@ -73,6 +73,8 @@ interface MemoryStore {
     suspend fun eventsBetween(fromMillis: Long, toMillis: Long): List<MemoryEvent>
     suspend fun deleteEvent(id: Long)
     suspend fun getEvent(id: Long): MemoryEvent?
+    /** 某条记忆名下的全部事件（不论状态与记忆是否有效）。 */
+    suspend fun eventsOf(memoryId: Long): List<MemoryEvent>
     suspend fun updateEvent(event: MemoryEvent)
     /** 未完成且所属记忆有效的事件：提醒同步、每年重复顺延用。 */
     suspend fun activeUpcomingEvents(): List<MemoryEvent>

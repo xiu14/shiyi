@@ -147,7 +147,31 @@ class RoomMemoryStore(
         events.between(fromMillis, toMillis).map { it.toDomain() }
     override suspend fun deleteEvent(id: Long) = db.write { events.delete(id) }
     override suspend fun getEvent(id: Long) = events.get(id)?.toDomain()
+    override suspend fun eventsOf(memoryId: Long) = events.ofMemory(memoryId).map { it.toDomain() }
     override suspend fun updateEvent(event: MemoryEvent) = db.write { events.update(EventEntity.from(event)) }
     override suspend fun activeUpcomingEvents() = events.activeUpcoming().map { it.toDomain() }
+    /**
+     * 0.4.1 之前更新记忆时如果没带时间，日程留在被取代的旧记忆名下，0.4.0 起就从日程页消失了。
+     * 把这些事件复制给取代链末端仍有效、且自己没有任何事件的记忆；返回补回的事件数。只需执行一次。
+     */
+    suspend fun carryOverSupersededEvents(nowMillis: Long): Int = db.write {
+        var carried = 0
+        for ((oldId, rows) in events.ofSuperseded().groupBy { it.memoryId }) {
+            val visited = mutableSetOf(oldId)
+            var head = memories.get(oldId) ?: continue
+            while (true) {
+                val next = head.supersededBy ?: break
+                if (!visited.add(next)) break
+                head = memories.get(next) ?: break
+            }
+            if (!head.active || head.supersededBy != null || events.ofMemory(head.id).isNotEmpty()) continue
+            rows.filter { it.repeatRule != EventRepeat.NONE.name || it.startAt >= nowMillis }.forEach {
+                events.insert(it.copy(id = 0, memoryId = head.id))
+                carried++
+            }
+        }
+        carried
+    }
+
     override fun observeActiveUpcomingEvents() = events.observeActiveUpcoming().map { rows -> rows.map { it.toDomain() } }
 }

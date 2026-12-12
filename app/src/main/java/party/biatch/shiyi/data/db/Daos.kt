@@ -57,11 +57,15 @@ interface EventDao {
     @Insert suspend fun insert(event: EventEntity): Long
     @Update suspend fun update(event: EventEntity)
     @Query("SELECT * FROM events WHERE id = :id") suspend fun get(id: Long): EventEntity?
+    @Query("SELECT * FROM events WHERE memoryId = :memoryId ORDER BY startAt, id") suspend fun ofMemory(memoryId: Long): List<EventEntity>
     /** 提醒同步用：未完成、且所属记忆仍有效的事件。 */
     @Query("SELECT e.* FROM events e JOIN memories m ON m.id = e.memoryId WHERE e.status = 'UPCOMING' AND m.active = 1 ORDER BY e.startAt, e.id")
     suspend fun activeUpcoming(): List<EventEntity>
     @Query("SELECT e.* FROM events e JOIN memories m ON m.id = e.memoryId WHERE e.status = 'UPCOMING' AND m.active = 1 ORDER BY e.startAt, e.id")
     fun observeActiveUpcoming(): Flow<List<EventEntity>>
+    /** 一次性修复用：被更新取代的旧记忆名下未完成的事件，新记忆在前。 */
+    @Query("SELECT e.* FROM events e JOIN memories m ON m.id = e.memoryId WHERE m.active = 0 AND m.supersededBy IS NOT NULL AND e.status = 'UPCOMING' ORDER BY m.id DESC, e.startAt, e.id")
+    suspend fun ofSuperseded(): List<EventEntity>
     @Query("DELETE FROM events WHERE id = :id") suspend fun delete(id: Long)
     @Query("DELETE FROM events") suspend fun clear()
     @Query("SELECT * FROM events ORDER BY id") suspend fun all(): List<EventEntity>
