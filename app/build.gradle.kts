@@ -53,8 +53,8 @@ android {
         applicationId = "party.biatch.shiyi"
         minSdk = 26
         targetSdk = 36
-        versionCode = 8
-        versionName = "0.4.2"
+        versionCode = 9
+        versionName = "0.4.3"
         // 只打 64 位 ARM，onnxruntime 原生库每种 ABI 约 15 MB
         ndk { abiFilters += "arm64-v8a" }
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"

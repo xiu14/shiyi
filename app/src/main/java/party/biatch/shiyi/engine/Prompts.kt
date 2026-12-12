@@ -18,7 +18,10 @@ internal object Prompts {
     private val eventTimeFormat = DateTimeFormatter.ofPattern("HH:mm")
     private val eventDateWithYearFormat = DateTimeFormatter.ofPattern("yyyy年M月d日")
 
-    fun analysis(now: ZonedDateTime, recent: List<ChatMessage>, candidates: List<Memory>, userText: String): List<ChatTurn> {
+    fun analysis(
+        now: ZonedDateTime, recent: List<ChatMessage>, candidates: List<Memory>, userText: String,
+        candidateEvents: Map<Long, List<MemoryEvent>> = emptyMap(),
+    ): List<ChatTurn> {
         val system = """
             你是个人记忆助手，分析用户原文，只输出一个 JSON 对象，不输出其他内容。
             当前时间：${now.format(currentTimeFormat)} ${EventPlanner.weekdayLabel(now.dayOfWeek)}（${now.zone.id}）。
@@ -28,6 +31,7 @@ internal object Prompts {
             记忆内容写成以「用户」为主语的一句话事实。只记录用户明确说出的信息，不推测，不记录助手自己说过的信息。
             content 里不能出现相对时间（今天、明天、下周六、下个月等），一律换成绝对日期，例如「用户10月17日15:00在美年大健康做体检。」；content 里不写星期，星期只放在 event.weekday 里供校验。
             与候选记忆描述同一事实且有变化时用 update 和候选 target_id；相同且没变化的事实不要重复新增。
+            候选记忆后面的「日程：」是已加入日程的时间，标「无日程」表示还没有日程；内容里有具体日期却标「无日程」时，用户再次提到这件事或要求加入日程，就用 update 和该 target_id、内容照旧，并带上 event 补上日程。
             用户说「忘掉/删除…」用 delete 和候选 target_id。update/delete 的 target_id 必须来自候选记忆。
             相对日期按当前时间与时区换算成绝对日期，start 使用 ISO 日期时间，全天事件可用 ISO 日期。星期由实际日期确定，保留用户明确给出的星期以供校验。
             EVENT 表示一次性的安排。有具体日期的记忆都要带 event（非事件省略 event）；add 不需要 target_id。没有写入时 operations 是空数组。
@@ -45,7 +49,13 @@ internal object Prompts {
             appendLine("可能相关的已有记忆：")
             candidates.forEach {
                 val date = Instant.ofEpochMilli(it.createdAt).atZone(now.zone).format(recordedDateFormat)
-                appendLine("#${it.id} ${it.content}（${it.category.label}，记录于 $date）")
+                val events = candidateEvents[it.id]
+                val schedule = when {
+                    events == null -> ""
+                    events.isEmpty() -> "，无日程"
+                    else -> "，日程：" + events.joinToString("；") { event -> eventTime(event, now) }
+                }
+                appendLine("#${it.id} ${it.content}（${it.category.label}，记录于 $date$schedule）")
             }
             appendLine("用户原文：")
             append(userText)
@@ -111,21 +121,24 @@ internal object Prompts {
         val events = eventsByMemory[memory.id].orEmpty()
         if (events.isNotEmpty()) {
             append("（事件时间：")
-            append(events.joinToString("；") { event ->
-                val start = Instant.ofEpochMilli(event.startAt).atZone(ZoneId.of(event.zoneId))
-                val date = start.format(if (start.year == now.year) recordedDateFormat else eventDateWithYearFormat)
-                val clock = if (event.allDay) "全天" else start.format(eventTimeFormat)
-                val zone = if (start.zone == now.zone) "" else "（${start.zone.id}）"
-                val status = when (event.status) {
-                    EventStatus.UPCOMING -> ""
-                    EventStatus.DONE -> "，已完成"
-                    EventStatus.CANCELLED -> "，已取消"
-                }
-                val lunar = event.lunarMonth?.let { m -> event.lunarDay?.let { d -> Lunar.label(m, d, event.lunarLeap) + "，" } }.orEmpty()
-                val repeat = if (event.repeat != EventRepeat.NONE) "每年，下一次 " else ""
-                "$lunar$repeat$date ${EventPlanner.weekdayLabel(start.dayOfWeek)} $clock$zone$status"
-            })
+            append(events.joinToString("；") { event -> eventTime(event, now) })
             append('）')
         }
+    }
+
+    /** 例：农历八月十五，每年，下一次 2027年9月15日 周三 全天。 */
+    private fun eventTime(event: MemoryEvent, now: ZonedDateTime): String {
+        val start = Instant.ofEpochMilli(event.startAt).atZone(ZoneId.of(event.zoneId))
+        val date = start.format(if (start.year == now.year) recordedDateFormat else eventDateWithYearFormat)
+        val clock = if (event.allDay) "全天" else start.format(eventTimeFormat)
+        val zone = if (start.zone == now.zone) "" else "（${start.zone.id}）"
+        val status = when (event.status) {
+            EventStatus.UPCOMING -> ""
+            EventStatus.DONE -> "，已完成"
+            EventStatus.CANCELLED -> "，已取消"
+        }
+        val lunar = event.lunarMonth?.let { m -> event.lunarDay?.let { d -> Lunar.label(m, d, event.lunarLeap) + "，" } }.orEmpty()
+        val repeat = if (event.repeat != EventRepeat.NONE) "每年，下一次 " else ""
+        return "$lunar$repeat$date ${EventPlanner.weekdayLabel(start.dayOfWeek)} $clock$zone$status"
     }
 }

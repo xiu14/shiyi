@@ -118,7 +118,7 @@ class DefaultChatEngineTest {
         assertFalse(prompt.contains("历史消息3\n"))
         assertTrue(prompt.contains("历史消息4\n"))
         assertTrue(prompt.contains("历史消息13\n"))
-        assertTrue(prompt.contains("#${memory.id} 用户对青霉素过敏。（健康，记录于 1月1日）"))
+        assertTrue(prompt.contains("#${memory.id} 用户对青霉素过敏。（健康，记录于 1月1日，无日程）"))
         assertTrue(prompt.endsWith("新消息"))
         assertEquals("你好。", messages.assistant().content)
         assertTrue(chat.streamRequests.isEmpty())
@@ -186,14 +186,34 @@ class DefaultChatEngineTest {
         assertFalse(event.remindMuted)
     }
 
-    @Test fun updateWithUnrecognizedEventFallsBackToOldEvent() = runTest {
-        val old = memories.seed("用户妈妈的生日是农历十一月初三。", MemoryCategory.RELATION)
+    @Test fun updateWithUnrecognizedEventDoesNotReuseOldDate() = runTest {
+        // 姐姐生日从 29 号改成 28 号，新日期没认出来时不能把旧的 29 号套上
+        val old = memories.seed("用户姐姐的生日是11月29日。", MemoryCategory.RELATION)
         memories.addEvent(birthday(old.id))
-        chat.analysis = """{"intent":"remember","operations":[{"op":"update","target_id":${old.id},"content":"用户妈妈的生日是农历十一月初三，喜欢吃长寿面。","category":"RELATION","event":{"title":"妈妈生日","start":"不知道"}}],"reply":"已更新。"}"""
-        engine().handle("妈妈生日喜欢吃长寿面").toList()
+        chat.analysis = """{"intent":"remember","operations":[{"op":"update","target_id":${old.id},"content":"用户姐姐的生日是11月28日。","category":"RELATION","event":{"title":"姐姐生日","start":"不知道","repeat":"yearly"}}],"reply":"已更新。"}"""
+        engine().handle("把姐姐的生日改成11月28，不是29").toList()
         val item = messages.assistant().meta.remembered.single()
         assertEquals("事件时间无法识别，请确认", item.warning)
-        assertEquals(item.eventId, memories.eventsOf(item.memoryId).single().id)
+        assertNull(item.eventId)
+        assertTrue(memories.eventsOf(item.memoryId).isEmpty())
+    }
+
+    @Test fun analysisShowsWhetherCandidatesHaveSchedule() = runTest {
+        val sister = memories.seed("用户姐姐的生日是11月28日。", MemoryCategory.RELATION)
+        val mom = memories.seed("用户妈妈的生日是农历十一月初三。", MemoryCategory.RELATION)
+        memories.addEvent(birthday(mom.id))
+        // 记忆已在但没有日程：模型用 update 原样内容并带上 event，补上日程
+        chat.analysis = """{"intent":"remember","operations":[{"op":"update","target_id":${sister.id},"content":"用户姐姐的生日是11月28日。","category":"RELATION","event":{"title":"姐姐生日","start":"11-28","repeat":"yearly"}}],"reply":"已加入日程。"}"""
+        engine().handle("把姐姐生日加进日程").toList()
+        val prompt = chat.completeRequests.first().messages.last().content
+        assertTrue(prompt, prompt.contains("#${sister.id} 用户姐姐的生日是11月28日。（人际，记录于 1月1日，无日程）"))
+        assertTrue(prompt, prompt.contains("#${mom.id} 用户妈妈的生日是农历十一月初三。（人际，记录于 1月1日，日程：农历冬月初三，每年，下一次 10月20日 周二 全天）"))
+        val item = messages.assistant().meta.remembered.single()
+        val event = memories.eventsOf(item.memoryId).single()
+        assertEquals(ZonedDateTime.parse("2026-11-28T00:00:00+08:00[Asia/Shanghai]").toInstant().toEpochMilli(), event.startAt)
+        assertEquals(EventRepeat.YEARLY, event.repeat)
+        assertTrue(event.allDay)
+        assertNull(item.warning)
     }
 
     @Test fun ignoresUnknownTargetsAndDeletesOnlyCandidateWithoutEmbeddingDocuments() = runTest {

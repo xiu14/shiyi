@@ -73,9 +73,13 @@ class DefaultChatEngine(
         val candidates = retrieve(userText, 8, state).map { it.memory }
         val recent = messages.recent(Prompts.RECENT_MESSAGES + 2).filter { it.id != userId && it.id != assistantId }
             .sortedWith(compareBy({ it.createdAt }, { it.id })).takeLast(Prompts.RECENT_MESSAGES)
+        // 让模型知道候选记忆有没有日程：内容有日期却没日程时，用户再提起就能用 update 补上
+        val candidateEvents = candidates.associate { memory ->
+            memory.id to memories.eventsOf(memory.id).filter { it.status == EventStatus.UPCOMING }
+        }
         val analysis = AnalysisParser.parse(
             chat.complete(ChatRequest(
-                config.chatModel, Prompts.analysis(now, recent, candidates, userText),
+                config.chatModel, Prompts.analysis(now, recent, candidates, userText, candidateEvents),
                 temperature = 0.0, jsonMode = true,
             )), userText,
         )
@@ -172,9 +176,10 @@ class DefaultChatEngine(
                 continue
             }
             val planned = operation.event?.let { EventPlanner.plan(it, userText, time.now(), config) }
-            // 更新时没给出（或没能识别）新时间：旧记忆的日程沿用到新记忆上，否则旧记忆停用后日程和提醒都会消失。
+            // 更新时完全没提时间：旧记忆的日程沿用到新记忆上，否则旧记忆停用后日程和提醒都会消失。
+            // 给了时间却没能识别时不沿用：日期可能正是这次要改的，套用旧日期是错的，留给用户按提示确认。
             // 复制而不是改挂，撤销时删掉新记忆（级联删副本）、恢复旧记忆，原日程原样回来。
-            val carried = if (operation.kind == OperationKind.UPDATE && planned?.event == null) {
+            val carried = if (operation.kind == OperationKind.UPDATE && operation.event == null) {
                 val nowMillis = time.now().toInstant().toEpochMilli()
                 memories.eventsOf(operation.targetId!!).filter {
                     it.status == EventStatus.UPCOMING && (it.repeat != EventRepeat.NONE || it.startAt >= nowMillis)

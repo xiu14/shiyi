@@ -26,10 +26,13 @@ internal object EventPlanner {
             input.lunar -> EventRepeat.LUNAR_YEARLY
             else -> EventRepeat.YEARLY
         }
-        val solarStart = if (input.lunar) null else parseStart(input.start, input.allDay, now)
+        val parsed = if (input.lunar) null else parseStart(input.start, now)
+        // 只给了日期没给时刻，就是全天，不管模型有没有标 all_day
+        val solarAllDay = input.allDay || parsed?.dateOnly == true
+        val solarStart = parsed?.at?.let { if (solarAllDay) it.toLocalDate().atStartOfDay(now.zone) else it }
         val monthDay = solarStart?.let(MonthDay::from)?.takeIf { repeat == EventRepeat.YEARLY }
         val start = if (input.lunar) lunarStart(input, repeat, now)
-            else if (monthDay != null) nextYearly(monthDay, solarStart.toLocalTime(), input.allDay, now) else solarStart
+            else if (monthDay != null) nextYearly(monthDay, solarStart.toLocalTime(), solarAllDay, now) else solarStart
         if (start == null) {
             return PlannedEvent(null, if (input.lunar) "农历日期无法换算，请确认" else "事件时间无法识别，请确认")
         }
@@ -38,7 +41,7 @@ internal object EventPlanner {
         val event = MemoryEvent(
             id = 0, memoryId = 0, title = input.title, location = input.location,
             startAt = start.toInstant().toEpochMilli(), zoneId = now.zone.id,
-            allDay = input.allDay || (input.lunar && input.time == null && !hasClock(input.start)),
+            allDay = if (input.lunar) input.allDay || (input.time == null && !hasClock(input.start)) else solarAllDay,
             remindAt = emptyList(), status = EventStatus.UPCOMING, repeat = repeat,
             lunarMonth = input.lunarMonth.takeIf { input.lunar }, lunarDay = input.lunarDay.takeIf { input.lunar },
             lunarLeap = input.lunar && input.lunarLeap,
@@ -71,22 +74,32 @@ internal object EventPlanner {
         return date.atTime(time).atZone(now.zone)
     }
 
-    private fun parseStart(raw: String, allDay: Boolean, now: ZonedDateTime): ZonedDateTime? {
-        val start = try {
-            LocalDateTime.parse(raw).atZone(now.zone)
-        } catch (_: DateTimeParseException) {
-            try {
-                OffsetDateTime.parse(raw).atZoneSameInstant(now.zone)
-            } catch (_: DateTimeParseException) {
-                if (!allDay) return null
-                try {
-                    LocalDate.parse(raw).atStartOfDay(now.zone)
-                } catch (_: DateTimeParseException) {
-                    return null
-                }
-            }
+    private class ParsedStart(val at: ZonedDateTime, val dateOnly: Boolean)
+
+    /** 日期写法 2026-11-28 15:00（空格分隔）先规范成 ISO。 */
+    private val spacedDateTime = Regex("""^(\d{4}-\d{1,2}-\d{1,2}) +(\d)""")
+    /** 只有月日：11-28、--11-28、11/28、11月28日。 */
+    private val monthDayOnly = Regex("""^(?:--)?(\d{1,2})[-/月](\d{1,2})日?$""")
+
+    /**
+     * 模型给的 start：ISO 日期时间、带时区的日期时间、纯日期（全天），或只有月日（取今天起的下一次，全天）。
+     * 认不出返回 null。
+     */
+    private fun parseStart(raw: String, now: ZonedDateTime): ParsedStart? {
+        val text = raw.trim().replace(spacedDateTime, "$1T$2")
+        if (text.isEmpty()) return null
+        try { return ParsedStart(LocalDateTime.parse(text).atZone(now.zone), false) } catch (_: DateTimeParseException) {}
+        try { return ParsedStart(OffsetDateTime.parse(text).atZoneSameInstant(now.zone), false) } catch (_: DateTimeParseException) {}
+        try { return ParsedStart(LocalDate.parse(text).atStartOfDay(now.zone), true) } catch (_: DateTimeParseException) {}
+        val match = monthDayOnly.matchEntire(text) ?: return null
+        val monthDay = try {
+            MonthDay.of(match.groupValues[1].toInt(), match.groupValues[2].toInt())
+        } catch (_: java.time.DateTimeException) {
+            return null
         }
-        return if (allDay) start.toLocalDate().atStartOfDay(now.zone) else start
+        val today = now.toLocalDate()
+        val date = monthDay.atYear(today.year).let { if (it.isBefore(today)) monthDay.atYear(today.year + 1) else it }
+        return ParsedStart(date.atStartOfDay(now.zone), true)
     }
 
     private fun clockOf(raw: String): LocalTime? = try {
