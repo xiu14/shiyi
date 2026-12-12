@@ -37,6 +37,7 @@ val robolectricRuntimeDir = layout.buildDirectory.dir("robolectric-runtime")
 val prepareRobolectricRuntime by tasks.registering(Sync::class) {
     from(robolectricRuntime)
     into(robolectricRuntimeDir)
+    doLast { destinationDir.listFiles()?.forEach { println("robolectric runtime: ${it.name} ${it.length()}") } }
 }
 
 android {
