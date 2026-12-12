@@ -77,16 +77,29 @@ fun ScheduleScreen(state: UiState, actions: UiActions = UiActions()) {
             }
         }
     }
-    editing?.let { event -> RemindTimeDialog(event, state.settings.remindDayBeforeAt, onDismiss = { editing = null }) { at, muted ->
-        actions.setEventRemind(event.id, at, muted); editing = null
-    } }
+    editing?.let { event ->
+        val source = state.memories.firstOrNull { it.id == event.memoryId }?.content
+        RemindTimeDialog(event, source, state.settings.remindDayBeforeAt, onDismiss = { editing = null },
+            onDelete = { actions.deleteEvent(event.id); editing = null }) { at, muted ->
+            actions.setEventRemind(event.id, at, muted); editing = null
+        }
+    }
 }
 
 private enum class RemindChoice { DEFAULT, CUSTOM, MUTED }
 
-/** 单独设置某个日程的提醒：跟随默认、单独设置前一天的时刻，或不提醒。 */
+/** 单独设置某个日程的提醒：跟随默认、单独设置前一天的时刻，或不提醒；也可以删除这个日程。 */
 @Composable
-private fun RemindTimeDialog(event: MemoryEvent, defaultAt: String, onDismiss: () -> Unit, onSave: (String?, Boolean) -> Unit) {
+private fun RemindTimeDialog(event: MemoryEvent, source: String?, defaultAt: String, onDismiss: () -> Unit,
+    onDelete: () -> Unit, onSave: (String?, Boolean) -> Unit) {
+    var confirmDelete by remember { mutableStateOf(false) }
+    if (confirmDelete) {
+        AlertDialog(onDismissRequest = onDismiss, title = { Text("删除「${event.title}」？") },
+            text = { Text("只删除这个日程和它的提醒，记忆会保留。") },
+            confirmButton = { TextButton(onClick = onDelete) { Text("删除", color = MaterialTheme.colorScheme.error) } },
+            dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text("取消") } })
+        return
+    }
     var choice by remember { mutableStateOf(when {
         event.remindMuted -> RemindChoice.MUTED
         event.remindDayBeforeAt != null -> RemindChoice.CUSTOM
@@ -96,6 +109,7 @@ private fun RemindTimeDialog(event: MemoryEvent, defaultAt: String, onDismiss: (
     val valid = choice != RemindChoice.CUSTOM || time.matches(Regex("([01][0-9]|2[0-3]):[0-5][0-9]"))
     AlertDialog(onDismissRequest = onDismiss, title = { Text(event.title) }, text = {
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            source?.let { MutedText("来自记忆：$it", small = true) }
             MutedText("提醒")
             listOf(RemindChoice.DEFAULT to "前一天 $defaultAt（默认）", RemindChoice.CUSTOM to "前一天，单独设置时间", RemindChoice.MUTED to "不提醒，只记下").forEach { (option, label) ->
                 Row(Modifier.fillMaxWidth().clickable { choice = option }, verticalAlignment = Alignment.CenterVertically) {
@@ -103,6 +117,9 @@ private fun RemindTimeDialog(event: MemoryEvent, defaultAt: String, onDismiss: (
                 }
             }
             if (choice == RemindChoice.CUSTOM) OutlinedTextField(time, { time = it }, label = { Text("HH:mm") }, singleLine = true, isError = !valid)
+            TextButton(onClick = { confirmDelete = true }, contentPadding = PaddingValues(0.dp)) {
+                Text("删除这个日程", color = MaterialTheme.colorScheme.error)
+            }
         }
     }, confirmButton = { TextButton(onClick = {
         onSave(if (choice == RemindChoice.CUSTOM) time else null, choice == RemindChoice.MUTED)

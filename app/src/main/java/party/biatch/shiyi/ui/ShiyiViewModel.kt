@@ -67,6 +67,7 @@ data class UiActions(
     val clearChat: () -> Unit = {},
     /** 单独设置某个日程的提醒：前一天的时刻（null 跟随默认），或整条不提醒。 */
     val setEventRemind: (Long, String?, Boolean) -> Unit = { _, _, _ -> },
+    val deleteEvent: (Long) -> Unit = {},
     val requestNotifications: () -> Unit = {},
     val testNotification: () -> Unit = {},
     val openAppSettings: () -> Unit = {},
@@ -166,6 +167,8 @@ class ShiyiViewModel(private val deps: UiDeps, private val workDispatcher: Corou
         // 提醒时刻由提醒同步按新设置重算并登记（或取消）闹钟
         deps.memories.updateEvent(event.copy(remindDayBeforeAt = if (muted) event.remindDayBeforeAt else at, remindMuted = muted))
     }
+    /** 只删日程（闹钟由提醒同步取消），所属记忆保留。 */
+    fun deleteEvent(id: Long) = operation { deps.memories.deleteEvent(id) }
     fun undo(id: Long) = operation { deps.engine.undo(id) }
     fun pin(memory: Memory) = operation { deps.memories.setPinned(memory.id, !memory.pinned) }
     fun delete(id: Long) = operation { deps.memories.deactivate(id) }

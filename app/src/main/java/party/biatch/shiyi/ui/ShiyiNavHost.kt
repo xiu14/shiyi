@@ -91,7 +91,7 @@ fun ShiyiNavHost(deps: UiDeps) {
         importBackup = { importLauncher.launch(arrayOf("application/json")) },
         installModels = vm::installModels,
         loadOlder = vm::loadOlder, search = vm::search, jumpTo = vm::jumpTo, scrolled = vm::scrolled,
-        clearChat = vm::clearChat, setEventRemind = vm::setEventRemind,
+        clearChat = vm::clearChat, setEventRemind = vm::setEventRemind, deleteEvent = vm::deleteEvent,
         requestNotifications = { if (Build.VERSION.SDK_INT >= 33) notificationLauncher.launch(Manifest.permission.POST_NOTIFICATIONS) else openAppSettings() },
         testNotification = { Reminders.notify(context, sampleEvent(state.now), state.now) },
         openAppSettings = openAppSettings,
