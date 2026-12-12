@@ -31,7 +31,7 @@ val prepareModelAssets by tasks.registering {
     }
 }
 
-/** Robolectric 运行 SDK 34 所需的 android-all；升级 Robolectric 或换 SDK 时同步改这里。 */
+/** Robolectric 运行所需的 android-all（测试用 SDK 34，另需最高的 35）；升级 Robolectric 时同步改这里。 */
 val robolectricRuntime: Configuration by configurations.creating { isTransitive = false }
 val robolectricRuntimeDir = layout.buildDirectory.dir("robolectric-runtime")
 val prepareRobolectricRuntime by tasks.registering(Sync::class) {
@@ -141,6 +141,8 @@ dependencies {
     debugImplementation("androidx.compose.ui:ui-test-manifest")
     testImplementation("org.robolectric:robolectric:4.14.1")
     robolectricRuntime("org.robolectric:android-all-instrumented:14-robolectric-10818077-i7")
+    // 离线模式下 Robolectric 还会找它支持的最高 SDK（35）
+    robolectricRuntime("org.robolectric:android-all-instrumented:15-robolectric-12650502-i7")
     testImplementation("io.github.takahirom.roborazzi:roborazzi:1.39.0")
     testImplementation("io.github.takahirom.roborazzi:roborazzi-compose:1.39.0")
 }
