@@ -58,6 +58,15 @@ jobs:
       - name: Test and assemble
         run: ./gradlew --no-daemon :app:testDebugUnitTest :app:assembleDebug
 
+      # 界面截图（虚构数据），改界面后下载来看
+      - name: Upload screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: screenshots
+          path: design/screenshots/
+          if-no-files-found: ignore
+
       - name: Upload test reports
         if: failure()
         uses: actions/upload-artifact@v4

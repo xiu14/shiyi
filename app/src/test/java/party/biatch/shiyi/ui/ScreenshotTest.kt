@@ -43,6 +43,23 @@ class ScreenshotTest {
     @Test fun chatSearch() { shot("02-search", false) { ChatScreen(PreviewState.copy(searchQuery = "牙医", searchResults = PreviewState.messages.filter { it.content.contains("牙医") })) } }
     @Test fun settings() { shot("05-settings", false) { SettingsScreen(PreviewState) }; shot("05-settings", true) { SettingsScreen(PreviewState) } }
 
+    @Test fun eventForm() {
+        val event = PreviewState.events.first { it.lunarMonth != null }
+        for (item in listOf("07-event-lunar" to event, "07-event-timed" to PreviewState.events.first())) shot(item.first, false) {
+            Box(Modifier.padding(24.dp)) {
+                EventFormBody(androidx.compose.runtime.remember { EventForm(item.second, "20:00") },
+                    EventDraft(item.second, "用户妈妈的生日是农历九月廿一。", "记忆里的日期改了，日程要一起改吗？"), PreviewState.now, "20:00", {}, {})
+            }
+        }
+    }
+    @Test fun chatDeleted() = shot("01-chat-deleted", false) {
+        ChatScreen(PreviewState.copy(messages = listOf(
+            PreviewState.messages[2].copy(content = "忘掉我喜欢喝冰美式这件事"),
+            PreviewState.messages[3].copy(content = "已删除「喜欢冰美式，下午三点后不喝咖啡」。", meta = party.biatch.shiyi.domain.MessageMeta(
+                deleted = listOf(party.biatch.shiyi.domain.DeletedItem(7, "喜欢冰美式，下午三点后不喝咖啡", party.biatch.shiyi.domain.MemoryCategory.PREFERENCE)))),
+        )))
+    }
+
     @Test fun aboutCard() = shot("06-about", false) {
         Box(Modifier.padding(24.dp)) { AboutCard(UpdateUiState(currentVersion = "0.1.0"), {}, {}) }
     }

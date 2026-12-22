@@ -5,7 +5,7 @@
 - 包名 `party.biatch.shiyi`，minSdk 26 / targetSdk 36，Kotlin + Compose Material3
 - 对话模型：任意 OpenAI 兼容服务（如 NEW API），在设置里填地址和 Key，拉取模型后可以随时切换
 - 检索：Qwen3-Embedding-0.6B 召回，Qwen3-Reranker-0.6B 重排，并用重排分数判断有没有记录。默认在**手机本地**用 onnxruntime 运行，不需要 Key；也可以改用硅基流动的接口。选型依据见 [eval/README.md](eval/README.md) 和 [eval/local/RESULT.md](eval/local/RESULT.md)
-- 日程：支持农历和每年重复，前一天（时刻可设）与提前 1 小时提醒；错过的提醒在 12 小时内补发
+- 日程：支持农历和每年重复，前一天（时刻可设）与提前 1 小时提醒；错过的提醒在 12 小时内补发。可以在对话里说「前一天早上八点提醒我」「别提醒了」，也可以在日程页点开改日期、时刻、重复和提醒，或在记忆页把一条记忆加入日程
 - 数据：Room 本地存储，向量在本机做暴力余弦检索；Key 用 Android Keystore 加密，不进备份
 - 架构与一条消息的处理流程见 [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)，各模块说明见 `docs/tasks/`
 
@@ -43,6 +43,13 @@ OPPO / ColorOS 手机要在 应用信息 → 拾忆 里打开**自启动**，否
 ```bash
 ./gradlew :app:testDebugUnitTest :app:assembleDebug        # 单元测试 + 截图测试（输出 design/screenshots/）
 ./gradlew :app:assembleDebug -Pshiyi.bundleModels=true      # 带模型的完整包，模型放在 eval/local/models/（见 app/build.gradle.kts）
+```
+
+改了分析提示词（`Prompts.kt`）后，用真实模型跑一遍日程与提醒的场景，再把输出录下来，单元测试 `AnalysisReplayTest` 会用它们走完整引擎：
+
+```bash
+SHIYI_LIVE_BASE_URL=<对话服务地址> python3 -I eval/analysis_eval.py --model <模型名> --runs 3    # 只看结果
+SHIYI_LIVE_BASE_URL=<对话服务地址> python3 -I eval/analysis_eval.py --model <模型名> --record    # 更新 recorded.json
 ```
 
 真实 API 端到端评测（80 条记忆、65 个问题、4 个写入场景，约 8 分钟）：

@@ -167,7 +167,8 @@ object ReminderPlan {
         if (event.remindMuted) return emptyList()
         val start = Instant.ofEpochMilli(event.startAt).atZone(ZoneId.of(event.zoneId))
         return buildList {
-            if (settings.remindDayBefore) {
+            // 单独给这个日程设过时刻的，不受总开关影响
+            if (settings.remindDayBefore || event.remindDayBeforeAt != null) {
                 val at = (event.remindDayBeforeAt ?: settings.remindDayBeforeAt).let(EventPlanner::parseClock)
                     ?: LocalTime.of(20, 0)
                 // 使用日历的前一天，避免跨夏令时切换时把一天固定当作 24 小时。
@@ -185,6 +186,39 @@ object EventSchedule {
         val start = Instant.ofEpochMilli(event.startAt).atZone(ZoneId.of(event.zoneId))
         return if (event.allDay) !start.toLocalDate().isBefore(now.withZoneSameInstant(start.zone).toLocalDate())
             else !start.isBefore(now)
+    }
+
+    /**
+     * 在日程页手动改时间。[time] 为 null 是全天。农历每年的日程按选中那天对应的农历月日重复；
+     * 日期没动时保留原来的月日（闰月、三十、2 月 29 日在今年可能落在别的日子）。
+     */
+    fun edit(event: MemoryEvent, date: LocalDate, time: LocalTime?, yearly: Boolean, settings: AppSettings, now: ZonedDateTime): MemoryEvent {
+        val zone = ZoneId.of(event.zoneId)
+        val local = now.withZoneSameInstant(zone)
+        val clock = time ?: LocalTime.MIDNIGHT
+        val sameDate = Instant.ofEpochMilli(event.startAt).atZone(zone).toLocalDate() == date
+        val wasLunar = event.lunarMonth != null
+        val lunar = when {
+            yearly && !wasLunar -> null
+            sameDate -> event.lunarMonth?.let { month -> event.lunarDay?.let { day -> LunarDate(date.year, month, day, event.lunarLeap) } }
+            yearly -> Lunar.fromSolar(date)
+            else -> null
+        }
+        val monthDay = event.repeatMonthDay?.takeIf { sameDate }?.let(MonthDay::parse) ?: MonthDay.from(date)
+        // 当天的时刻已过就从明天找
+        val from = if (time == null || !clock.isBefore(local.toLocalTime())) local.toLocalDate() else local.toLocalDate().plusDays(1)
+        val start = when {
+            yearly && lunar != null -> (Lunar.next(lunar.month, lunar.day, lunar.leap, from) ?: date).atTime(clock).atZone(zone)
+            yearly -> EventPlanner.nextYearly(monthDay, clock, time == null, local)
+            else -> date.atTime(clock).atZone(zone)
+        }
+        val changed = event.copy(
+            startAt = start.toInstant().toEpochMilli(), allDay = time == null,
+            repeat = if (!yearly) EventRepeat.NONE else if (lunar != null) EventRepeat.LUNAR_YEARLY else EventRepeat.YEARLY,
+            lunarMonth = lunar?.month, lunarDay = lunar?.day, lunarLeap = lunar?.leap ?: false,
+            repeatMonthDay = monthDay.toString().takeIf { yearly && lunar == null },
+        )
+        return changed.copy(remindAt = ReminderPlan.times(changed, settings, now))
     }
 
     /** 已过去的重复事件返回顺延后的事件（提醒已重算）；没过去或不重复返回 null。 */

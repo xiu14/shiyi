@@ -13,6 +13,7 @@ import party.biatch.shiyi.domain.activeRelevanceThreshold
 import party.biatch.shiyi.domain.ChatEngine
 import party.biatch.shiyi.domain.ChatProvider
 import party.biatch.shiyi.domain.ChatRequest
+import party.biatch.shiyi.domain.DeletedItem
 import party.biatch.shiyi.domain.EmbeddingProvider
 import party.biatch.shiyi.domain.EngineEvent
 import party.biatch.shiyi.domain.EngineStage
@@ -74,12 +75,15 @@ class DefaultChatEngine(
             .sortedWith(compareBy({ it.createdAt }, { it.id })).takeLast(Prompts.RECENT_MESSAGES)
         // 让模型知道候选记忆有没有日程：内容有日期却没日程时，用户再提起就能用 update 补上
         val candidateEvents = candidates.associate { it.id to memories.eventsOf(it.id) }
-        val analysis = AnalysisParser.parse(
+        val parsed = AnalysisParser.parse(
             chat.complete(ChatRequest(
                 config.chatModel, Prompts.analysis(now, recent, candidates, userText, candidateEvents),
                 temperature = 0.0, jsonMode = true,
             )), userText,
         )
+        val analysis = if (parsed.intent != Intent.REMEMBER || parsed.operations.isNotEmpty()) parsed else {
+            parsed.copy(operations = listOfNotNull(SchedulePlanner.missingSchedule(candidates, candidateEvents, userText, now)))
+        }
 
         emit(EngineEvent.Stage(EngineStage.SAVING))
         saveOperations(analysis.operations, candidates, userId, userText, config, state)
@@ -138,8 +142,6 @@ class DefaultChatEngine(
                     state.meta = state.meta.copy(error = state.meta.error ?: UNCITED_WARNING)
                 }
             }
-            // 删除没有「已记下」卡片，在回答后面说明
-            if (state.deleted.isNotEmpty()) content += "\n\n" + state.deleted.joinToString("\n")
         } else {
             content = writeReply(analysis, state)
         }
@@ -170,9 +172,10 @@ class DefaultChatEngine(
             // 同一轮多次命中同一旧 id 时，只执行仍有效的操作。
             if (operation.kind != OperationKind.ADD && memories.get(operation.targetId!!)?.active != true) continue
             if (operation.kind == OperationKind.DELETE) {
-                val content = memories.get(operation.targetId!!)?.content.orEmpty()
-                memories.deactivate(operation.targetId)
-                state.deleted += "已删除「$content」。"
+                val memory = memories.get(operation.targetId!!) ?: continue
+                memories.deactivate(memory.id)
+                state.meta = state.meta.copy(deleted = state.meta.deleted + DeletedItem(memory.id, memory.content, memory.category))
+                messages.update(state.assistantId!!, "", state.meta)
                 continue
             }
             val target = if (operation.kind == OperationKind.UPDATE) memories.get(operation.targetId!!) else null
@@ -212,7 +215,12 @@ class DefaultChatEngine(
             }
             val verb = if (operation.kind == OperationKind.UPDATE) "已更新" else "已记下"
             state.saved += when {
-                plan.events.isNotEmpty() -> "$verb，日程：${Prompts.eventTime(plan.events.first(), time.now())}。"
+                plan.events.isNotEmpty() -> plan.events.first().let { event ->
+                    val remind = if (!plan.remindSet) "" else if (event.remindMuted) "，不提醒" else
+                        event.remindAt.firstOrNull()?.let { "，${Prompts.remindTime(it, event, time.now())} 提醒" }.orEmpty()
+                    "$verb，日程：${Prompts.eventTime(event, time.now())}$remind。"
+                }
+                plan.dropped -> "日程已去掉，记忆还在。"
                 plan.warning != null -> "$verb，但日程里没有这件事，请看下面的提示。"
                 else -> "$verb。"
             }
@@ -223,7 +231,7 @@ class DefaultChatEngine(
      * 写入类消息的回复按实际写入结果生成：模型的 reply 是写入之前编的，没写成时也会说「已改好」。
      */
     private fun writeReply(analysis: Analysis, state: RoundState): String {
-        val done = (state.saved + state.deleted).distinct()
+        val done = (state.saved + state.meta.deleted.map { "已删除「${it.content}」。" }).distinct()
         if (done.isNotEmpty()) {
             val skipped = if (state.skipped > 0) listOf("另有 ${state.skipped} 处没有找到对应的记忆，没有改动。") else emptyList()
             return (done + skipped).joinToString("\n")
@@ -263,17 +271,19 @@ class DefaultChatEngine(
         }
     }
 
-    override suspend fun undo(assistantMessageId: Long) {
-        operationMutex.withLock {
-            val message = messages.get(assistantMessageId) ?: return
-            if (message.role != Role.ASSISTANT || message.meta.undone) return
-            for (item in message.meta.remembered.asReversed()) {
-                item.eventId?.let { reminders.cancel(it) }
-                memories.hardDelete(item.memoryId)
-                item.replacedMemoryId?.let { memories.restore(it) }
-            }
-            messages.update(message.id, message.content, message.meta.copy(undone = true))
+    override suspend fun undo(assistantMessageId: Long): String? = operationMutex.withLock {
+        val message = messages.get(assistantMessageId)
+        if (message == null || message.role != Role.ASSISTANT || message.meta.undone) return@withLock null
+        // 后来又更新过：恢复更早的版本会和现在这条同时有效、互相矛盾
+        if (message.meta.remembered.any { memories.get(it.memoryId)?.supersededBy != null }) return@withLock UNDO_SUPERSEDED
+        for (item in message.meta.remembered.asReversed()) {
+            item.eventId?.let { reminders.cancel(it) }
+            memories.hardDelete(item.memoryId)
+            item.replacedMemoryId?.let { memories.restore(it) }
         }
+        message.meta.deleted.forEach { memories.restore(it.memoryId) }
+        messages.update(message.id, message.content, message.meta.copy(undone = true))
+        null
     }
 
     private class RoundState {
@@ -281,7 +291,6 @@ class DefaultChatEngine(
         var meta = MessageMeta()
         /** 实际写入的结果，用来生成回复。 */
         val saved = mutableListOf<String>()
-        val deleted = mutableListOf<String>()
         var skipped = 0
     }
 
@@ -297,6 +306,7 @@ class DefaultChatEngine(
 
     private companion object {
         const val NO_RECORD = "我没有关于这个的记录。要现在告诉我吗？"
+        const val UNDO_SUPERSEDED = "这条记忆后来又更新过，请先撤销后面那次"
         const val NOTHING_CHANGED = "这次没有改动记忆和日程，可能之前已经记过了。"
         /** 声称写入成功的说法；没有任何写入时不能照搬。 */
         val claimsWrite = Regex("已经?(?:为你|帮你|给你)?(?:记[下录过住好]|更新|修?改|加入|加进|加到|添加|删除|补上|设置)|记下了|记住了|改好了|加好了")

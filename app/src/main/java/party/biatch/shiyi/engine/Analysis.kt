@@ -14,6 +14,20 @@ import party.biatch.shiyi.domain.MemoryCategory
 internal enum class Intent { REMEMBER, ASK, BOTH, CHAT }
 internal enum class OperationKind { ADD, UPDATE, DELETE }
 
+/** 更新记忆时日程怎么处理；模型没写（null）时按有没有 event 和内容里的日期推断。 */
+internal enum class ScheduleAction { KEEP, SET, REMOVE }
+
+/** 用户在对话里对提醒的要求；没提到为 null。 */
+internal sealed interface RemindRequest {
+    /** 前一天提醒，没说时刻。 */
+    data object DayBefore : RemindRequest
+    /** 前一天的 [time]（HH:mm）提醒。 */
+    data class DayBeforeAt(val time: String) : RemindRequest
+    data object None : RemindRequest
+    /** 提前其他天数等还做不到的要求，要告诉用户没有设成。 */
+    data object Unsupported : RemindRequest
+}
+
 internal data class Analysis(
     val intent: Intent,
     val searchQuery: String,
@@ -27,6 +41,8 @@ internal data class MemoryOperation(
     val content: String,
     val category: MemoryCategory,
     val event: EventInput?,
+    val schedule: ScheduleAction? = null,
+    val remind: RemindRequest? = null,
 )
 
 internal data class EventInput(
@@ -81,12 +97,27 @@ internal object AnalysisParser {
             MemoryOperation(
                 kind, (operation["target_id"] as? JsonPrimitive)?.longOrNull,
                 content, MemoryCategory.fromKey(operation.string("category")), event,
+                schedule = when (operation.string("schedule")?.lowercase()) {
+                    "keep" -> ScheduleAction.KEEP
+                    "set" -> ScheduleAction.SET
+                    "remove" -> ScheduleAction.REMOVE
+                    else -> null
+                },
+                remind = remind(operation.string("remind") ?: (operation["event"] as? JsonObject)?.string("remind")),
             )
         }
         return Analysis(
             intent, root.string("search_query")?.takeIf(String::isNotBlank) ?: userText,
             operations, root.string("reply").orEmpty(),
         )
+    }
+
+    private fun remind(value: String?): RemindRequest? = when (val text = value?.trim()?.lowercase().orEmpty()) {
+        "", "null", "default" -> null
+        "day_before" -> RemindRequest.DayBefore
+        "none" -> RemindRequest.None
+        else -> EventPlanner.parseClock(text)?.let { RemindRequest.DayBeforeAt("%02d:%02d".format(it.hour, it.minute)) }
+            ?: RemindRequest.Unsupported
     }
 
     /** 没写、null 或空串算没提时间；写成字符串或数组等不合规的形式仍算给了时间，不能当成没提。 */

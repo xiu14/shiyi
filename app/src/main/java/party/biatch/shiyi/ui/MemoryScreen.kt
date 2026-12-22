@@ -62,6 +62,7 @@ fun MemoryScreen(state: UiState, actions: UiActions = UiActions()) {
                                     IconButton(onClick = { menu = true }) { Icon(Icons.Outlined.MoreHoriz, "记忆操作", tint = MaterialTheme.colorScheme.primary) }
                                     DropdownMenu(menu, { menu = false }) {
                                         DropdownMenuItem(text = { Text(if (memory.pinned) "取消置顶" else "置顶") }, onClick = { menu = false; actions.pin(memory) })
+                                        DropdownMenuItem(text = { Text(if (state.events.any { it.memoryId == memory.id }) "修改日程" else "加入日程") }, onClick = { menu = false; actions.scheduleMemory(memory.id) })
                                         DropdownMenuItem(text = { Text("编辑") }, onClick = { menu = false; actions.edit(memory.id) })
                                         DropdownMenuItem(text = { Text("删除", color = MaterialTheme.colorScheme.error) }, onClick = { menu = false; deleting = memory })
                                     }

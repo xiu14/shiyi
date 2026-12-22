@@ -282,6 +282,47 @@ class DefaultChatEngineTest {
             reply("""{"intent":"remember","operations":[{"op":"delete","target_id":999},{"op":"delete","target_id":${memory.id}}],"reply":"好。"}"""))
     }
 
+    @Test fun deletionIsRecordedAndCanBeUndone() = runTest {
+        val memory = memories.seed("用户喜欢喝冰美式。", MemoryCategory.PREFERENCE)
+        chat.analysis = """{"intent":"remember","operations":[{"op":"delete","target_id":${memory.id}}]}"""
+        val engine = engine()
+        engine.handle("忘掉我喜欢冰美式").toList()
+        assertEquals(listOf(DeletedItem(memory.id, memory.content, memory.category)), messages.assistant().meta.deleted)
+        assertFalse(memories.rows.getValue(memory.id).active)
+        assertNull(engine.undo(messages.assistant().id))
+        assertTrue(memories.rows.getValue(memory.id).active)
+        assertTrue(messages.assistant().meta.undone)
+    }
+
+    @Test fun undoRefusesWhenMemoryWasUpdatedAgain() = runTest {
+        val old = memories.seed("用户喜欢咖啡。", MemoryCategory.PREFERENCE)
+        val engine = engine()
+        chat.analysis = """{"intent":"remember","operations":[{"op":"update","target_id":${old.id},"content":"用户喜欢茶。"}]}"""
+        engine.handle("喜欢茶").toList()
+        val first = messages.assistant()
+        val tea = first.meta.remembered.single().memoryId
+        chat.analysis = """{"intent":"remember","operations":[{"op":"update","target_id":$tea,"content":"用户喜欢可可。"}]}"""
+        engine.handle("喜欢可可").toList()
+        val second = messages.assistant()
+        assertEquals("这条记忆后来又更新过，请先撤销后面那次", engine.undo(first.id))
+        assertEquals(listOf("用户喜欢可可。"), memories.rows.values.filter { it.active }.map { it.content })
+        assertNull(engine.undo(second.id))
+        assertNull(engine.undo(first.id))
+        assertEquals(listOf("用户喜欢咖啡。"), memories.rows.values.filter { it.active }.map { it.content })
+    }
+
+    @Test fun missingScheduleIsAddedEvenIfModelWritesNothing() = runTest {
+        memories.seed("用户表弟的生日是12月5日。", MemoryCategory.RELATION)
+        chat.analysis = """{"intent":"remember","operations":[],"reply":"已经记过了。"}"""
+        engine().handle("重新记一遍，表弟生日是12月5日").toList()
+        assertEquals("--12-05", memories.activeUpcomingEvents().single().repeatMonthDay)
+        assertEquals("已更新，日程：每年，下一次 12月5日 周六 全天。", messages.assistant().content)
+        // 有日程之后再说一遍，不重复写
+        engine().handle("表弟生日是12月5日").toList()
+        assertEquals(1, memories.activeUpcomingEvents().size)
+        assertEquals("这次没有改动记忆和日程，可能之前已经记过了。", messages.assistant().content)
+    }
+
     @Test fun undoneChangesAreMarkedInHistory() = runTest {
         chat.analysis = """{"intent":"remember","operations":[{"op":"add","content":"用户喜欢茶。"}]}"""
         val engine = engine()

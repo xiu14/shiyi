@@ -148,6 +148,9 @@ private fun MessageRow(message: ChatMessage, content: String, state: UiState, ac
                 val current = state.memories.firstOrNull { it.id == item.memoryId }
                 RememberedCard(item, current, message.meta.undone, state, onEdit = { actions.edit(item.memoryId) }, onUndo = { actions.undo(message.id) })
             }
+            if (message.meta.deleted.isNotEmpty()) DeletedCard(message.meta.deleted, message.meta.undone,
+                // 同一条回复里有「已记下」卡片时，撤销放在那里，一次撤销整条
+                onUndo = { actions.undo(message.id) }.takeIf { message.meta.remembered.isEmpty() })
             if (message.meta.citations.isNotEmpty()) Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 message.meta.citations.forEach { citation ->
                     Box(Modifier.heightIn(min = 48.dp), contentAlignment = Alignment.Center) {
@@ -196,6 +199,20 @@ private fun RememberedCard(item: RememberedItem, current: Memory?, undone: Boole
             Row(Modifier.fillMaxWidth().height(32.dp), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
                 CardAction("编辑", enabled = current?.active == true, onClick = onEdit)
                 VerticalDivider(Modifier.height(14.dp), thickness = 0.5.dp)
+                CardAction("撤销", onClick = onUndo)
+            }
+        }
+    }
+}
+
+@Composable
+private fun DeletedCard(items: List<DeletedItem>, undone: Boolean, onUndo: (() -> Unit)?) {
+    PaperCard(Modifier.fillMaxWidth().alpha(if (undone) 0.5f else 1f)) {
+        Text(if (undone) "已撤销，记忆已恢复" else "已删除", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.secondary)
+        items.forEach { Text(it.content, style = MaterialTheme.typography.bodyLarge) }
+        if (!undone && onUndo != null) {
+            HorizontalDivider(thickness = 0.5.dp)
+            Row(Modifier.fillMaxWidth().height(32.dp), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
                 CardAction("撤销", onClick = onUndo)
             }
         }

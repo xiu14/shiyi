@@ -100,6 +100,10 @@ data class RememberedItem(
     val warning: String? = null,
 )
 
+/** 对话里删掉的一条记忆，用于「已删除」卡片和撤销。 */
+@Serializable
+data class DeletedItem(val memoryId: Long, val content: String, val category: MemoryCategory)
+
 @Serializable
 enum class Role { USER, ASSISTANT }
 
@@ -107,10 +111,11 @@ enum class Role { USER, ASSISTANT }
 @Serializable
 data class MessageMeta(
     val remembered: List<RememberedItem> = emptyList(),
+    val deleted: List<DeletedItem> = emptyList(),
     val citations: List<Citation> = emptyList(),
     /** 回答是「没有记录」类的拒答。 */
     val noRecord: Boolean = false,
-    /** 「已记下」已被用户撤销。 */
+    /** 这次的写入和删除已被用户撤销。 */
     val undone: Boolean = false,
     /** 生成该回答使用的对话模型。 */
     val model: String? = null,

@@ -10,8 +10,11 @@ import kotlinx.coroutines.flow.Flow
 interface ChatEngine {
     fun handle(userText: String): Flow<EngineEvent>
 
-    /** 撤销某条助手消息上的「已记下」：删除新增的记忆、恢复被取代的旧记忆、取消提醒。 */
-    suspend fun undo(assistantMessageId: Long)
+    /**
+     * 撤销某条助手消息上的写入：删除新增的记忆、恢复被取代或被删除的旧记忆、取消提醒。
+     * 不能撤销时什么都不改，返回原因；成功返回 null。
+     */
+    suspend fun undo(assistantMessageId: Long): String?
 }
 
 sealed interface EngineEvent {

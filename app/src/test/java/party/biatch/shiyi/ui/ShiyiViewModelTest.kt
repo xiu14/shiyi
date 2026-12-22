@@ -142,6 +142,66 @@ class ShiyiViewModelTest {
         assertNotNull(vm.state.value.editError)
         assertFalse(vm.state.value.editBusy)
     }
+    private fun day(value: String) = ZonedDateTime.parse("${value}T00:00:00+08:00[Asia/Taipei]").toInstant().toEpochMilli()
+
+    @Test fun `记忆没有日程时按内容里的日期新建，改期后建议同步记忆`() = uiTest {
+        val deps = FakeDeps()
+        deps.memories.items.update { list -> list.map { it.copy(content = "用户表弟的生日是12月5日。") } }
+        val vm = vm(deps)
+        runCurrent()
+        vm.scheduleMemory(1); runCurrent()
+        val draft = vm.state.value.eventDraft!!
+        assertEquals(0L, draft.event.id)
+        assertEquals("表弟生日", draft.event.title)
+        assertEquals(day("2026-12-05"), draft.event.startAt)
+        vm.saveEvent(EventEdit(LocalDate.of(2026, 12, 5), null, true, null, false)); runCurrent()
+        assertNull(vm.state.value.eventDraft)
+        assertNull(vm.state.value.editing)
+        assertEquals("--12-05", deps.memories.events.getValue(1).repeatMonthDay)
+
+        // 再点一次是修改已有的日程，不会多出一条
+        vm.scheduleMemory(1); runCurrent()
+        assertEquals(1L, vm.state.value.eventDraft!!.event.id)
+        vm.saveEvent(EventEdit(LocalDate.of(2026, 12, 8), null, true, "08:30", false)); runCurrent()
+        assertEquals(day("2026-12-08"), deps.memories.events.values.single().startAt)
+        assertEquals("08:30", deps.memories.events.values.single().remindDayBeforeAt)
+        assertEquals("用户表弟的生日是12月8日。", vm.state.value.editSuggestion)
+        vm.saveEdit(vm.state.value.editSuggestion!!, MemoryCategory.RELATION); runCurrent()
+        assertNull(vm.state.value.editing)
+        assertNull(vm.state.value.editSuggestion)
+        assertNull(vm.state.value.eventDraft)
+    }
+    @Test fun `手动改了记忆里的日期会问日程要不要一起改`() = uiTest {
+        val deps = FakeDeps()
+        deps.memories.items.update { list -> list.map { it.copy(content = "用户表弟的生日是12月6日。") } }
+        deps.memories.addEvent(MemoryEvent(0, 1, "表弟生日", null, day("2026-12-06"), "Asia/Taipei", true, emptyList(),
+            EventStatus.UPCOMING, EventRepeat.YEARLY, repeatMonthDay = "--12-06", remindMuted = true))
+        val vm = vm(deps)
+        runCurrent()
+        vm.edit(1); runCurrent()
+        vm.saveEdit("用户表弟的生日是12月6日，喜欢乐高。", MemoryCategory.RELATION); runCurrent()
+        assertNull(vm.state.value.eventDraft)
+        vm.edit(1); runCurrent()
+        vm.saveEdit("用户表弟的生日是12月5日。", MemoryCategory.RELATION); runCurrent()
+        val draft = vm.state.value.eventDraft!!
+        assertNotNull(draft.hint)
+        assertEquals(1L, draft.event.id)
+        assertEquals(day("2026-12-05"), draft.event.startAt)
+        assertTrue(draft.event.remindMuted)
+        vm.saveEvent(EventEdit(LocalDate.of(2026, 12, 5), null, true, null, true)); runCurrent()
+        assertEquals("--12-05", deps.memories.events.values.single().repeatMonthDay)
+        assertNull(vm.state.value.editing)
+    }
+    @Test fun `不能撤销时说明原因`() = uiTest {
+        val deps = FakeDeps()
+        deps.engine.undoResult = "请先撤销后面那次"
+        val vm = vm(deps)
+        vm.undo(7); runCurrent()
+        assertEquals("请先撤销后面那次", vm.state.value.error)
+        deps.engine.undoResult = null
+        vm.undo(7); runCurrent()
+        assertNull(vm.state.value.error)
+    }
     @Test fun `换向量模型提示重建索引并在完成后清除`() = uiTest {
         val deps = FakeDeps()
         val vm = vm(deps)
@@ -210,7 +270,8 @@ private class FakeEngine : ChatEngine {
     val events = Channel<EngineEvent>(Channel.UNLIMITED)
     val requests = mutableListOf<String>()
     override fun handle(userText: String): Flow<EngineEvent> { requests += userText; return events.receiveAsFlow() }
-    override suspend fun undo(assistantMessageId: Long) = Unit
+    override suspend fun undo(assistantMessageId: Long): String? = undoResult
+    var undoResult: String? = null
 }
 private class FakeMessages : MessageStore {
     val items = MutableStateFlow<List<ChatMessage>>(emptyList())
@@ -250,6 +311,7 @@ private class FakeEmbedding : EmbeddingProvider {
 private class FakeMemories(now: Long) : MemoryStore {
     val items = MutableStateFlow(listOf(Memory(1, "旧事实", MemoryCategory.OTHER, now, now, false, true, null, null)))
     var editedModel: String? = null
+    val events = linkedMapOf<Long, MemoryEvent>()
     override fun observeActive(): Flow<List<Memory>> = items
     override fun observeReplacedIds(): Flow<Set<Long>> = flowOf(emptySet())
     override suspend fun history(id: Long): List<Memory> = emptyList()
@@ -271,12 +333,12 @@ private class FakeMemories(now: Long) : MemoryStore {
     override suspend fun missingVectors(modelId: String, limit: Int): List<Memory> = emptyList()
     override suspend fun putVector(memoryId: Long, vector: FloatArray, modelId: String) = Unit
     override fun observeUpcomingEvents(fromMillis: Long): Flow<List<MemoryEvent>> = flowOf(emptyList())
-    override suspend fun addEvent(event: MemoryEvent): Long = error("unused")
+    override suspend fun addEvent(event: MemoryEvent): Long = (events.size + 1L).also { events[it] = event.copy(id = it) }
     override suspend fun eventsBetween(fromMillis: Long, toMillis: Long): List<MemoryEvent> = emptyList()
     override suspend fun deleteEvent(id: Long) = Unit
-    override suspend fun getEvent(id: Long): MemoryEvent? = null
-    override suspend fun eventsOf(memoryId: Long): List<MemoryEvent> = emptyList()
-    override suspend fun updateEvent(event: MemoryEvent) = Unit
+    override suspend fun getEvent(id: Long): MemoryEvent? = events[id]
+    override suspend fun eventsOf(memoryId: Long): List<MemoryEvent> = events.values.filter { it.memoryId == memoryId }
+    override suspend fun updateEvent(event: MemoryEvent) { events[event.id] = event }
     override suspend fun activeUpcomingEvents(): List<MemoryEvent> = emptyList()
     override fun observeActiveUpcomingEvents(): Flow<List<MemoryEvent>> = flowOf(emptyList())
 }

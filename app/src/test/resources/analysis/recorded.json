@@ -1,0 +1,73 @@
+{
+ "model": "火山/doubao2.0pro",
+ "outputs": {
+  "改日期": [
+   "{\"intent\":\"remember\",\"search_query\":\"\",\"operations\":[{\"op\":\"update\",\"target_id\":1,\"content\":\"用户表弟的生日是12月5日。\",\"category\":\"RELATION\",\"schedule\":\"set\",\"event\":{\"title\":\"表弟生日\",\"start\":\"2026-12-05\",\"all_day\":true,\"weekday\":\"周六\",\"repeat\":\"yearly\"}}],\"reply\":\"好的，已经帮你把表弟的生日修改为12月5日了。\"}",
+   "{\"intent\":\"remember\",\"search_query\":\"\",\"operations\":[{\"op\":\"update\",\"target_id\":1,\"content\":\"用户表弟的生日是12月5日。\",\"category\":\"RELATION\",\"schedule\":\"set\",\"event\":{\"title\":\"表弟生日\",\"start\":\"2026-12-05\",\"all_day\":true,\"weekday\":\"周六\",\"repeat\":\"yearly\"}}],\"reply\":\"\"}"
+  ],
+  "无日程时重新记": [
+   "{\"intent\":\"remember\",\"search_query\":\"\",\"operations\":[{\"op\":\"update\",\"target_id\":1,\"content\":\"用户表弟的生日是12月5日。\",\"category\":\"RELATION\",\"schedule\":\"set\",\"event\":{\"title\":\"表弟生日\",\"start\":\"2026-12-05\",\"all_day\":true,\"weekday\":\"周六\",\"repeat\":\"yearly\"}}],\"reply\":\"\"}"
+  ],
+  "加进日程": [
+   "{\"intent\":\"remember\",\"search_query\":\"\",\"operations\":[{\"op\":\"update\",\"target_id\":1,\"content\":\"用户表弟的生日是12月5日。\",\"category\":\"RELATION\",\"schedule\":\"set\",\"event\":{\"title\":\"表弟生日\",\"all_day\":true,\"start\":\"2026-12-05\",\"weekday\":\"周六\",\"repeat\":\"yearly\"}}],\"reply\":\"\"}",
+   "{\"intent\":\"remember\",\"search_query\":\"\",\"operations\":[{\"op\":\"update\",\"target_id\":1,\"content\":\"用户表弟的生日是12月5日。\",\"category\":\"RELATION\",\"schedule\":\"set\",\"event\":{\"title\":\"表弟生日\",\"start\":\"2026-12-05\",\"all_day\":true,\"weekday\":\"周六\",\"repeat\":\"yearly\"}}],\"reply\":\"好的，已经把表弟12月5日的生日加入日程了。\"}"
+  ],
+  "撤销后重记": [
+   "{\"intent\":\"remember\",\"search_query\":\"\",\"operations\":[{\"op\":\"update\",\"target_id\":1,\"content\":\"用户表弟的生日是12月5日。\",\"category\":\"RELATION\",\"schedule\":\"set\",\"event\":{\"title\":\"表弟生日\",\"start\":\"2026-12-05\",\"all_day\":true,\"weekday\":\"周六\",\"repeat\":\"yearly\"}}],\"reply\":\"\"}",
+   "{\"intent\":\"remember\",\"search_query\":\"\",\"operations\":[{\"op\":\"update\",\"target_id\":1,\"content\":\"用户表弟的生日是12月5日。\",\"category\":\"RELATION\",\"schedule\":\"set\",\"event\":{\"title\":\"表弟生日\",\"all_day\":true,\"start\":\"2026-12-05\",\"weekday\":\"周六\",\"repeat\":\"yearly\"}}],\"reply\":\"\"}"
+  ],
+  "补充内容日期不变": [
+   "{\"intent\":\"remember\",\"search_query\":\"\",\"operations\":[{\"op\":\"add\",\"content\":\"用户表弟生日想要乐高\",\"category\":\"PREFERENCE\"}],\"reply\":\"\"}",
+   "{\"intent\":\"remember\",\"search_query\":\"\",\"operations\":[{\"op\":\"add\",\"content\":\"用户的表弟生日想要乐高。\",\"category\":\"RELATION\"}],\"reply\":\"\"}"
+  ],
+  "安排取消": [
+   "{\"intent\":\"remember\",\"search_query\":\"\",\"operations\":[{\"op\":\"delete\",\"target_id\":1}],\"reply\":\"\"}"
+  ],
+  "安排改时间": [
+   "{\"intent\":\"remember\",\"search_query\":\"\",\"operations\":[{\"op\":\"update\",\"target_id\":1,\"content\":\"用户10月18日09:00在美年大健康做体检。\",\"category\":\"EVENT\",\"schedule\":\"set\",\"event\":{\"title\":\"体检\",\"location\":\"美年大健康\",\"start\":\"2026-10-18T09:00\",\"all_day\":false,\"weekday\":\"周日\",\"repeat\":\"none\"}}],\"reply\":\"\"}",
+   "{\"intent\":\"remember\",\"search_query\":\"\",\"operations\":[{\"op\":\"update\",\"target_id\":1,\"content\":\"用户2026年10月18日09:00在美年大健康做体检。\",\"category\":\"EVENT\",\"schedule\":\"set\",\"event\":{\"title\":\"体检\",\"location\":\"美年大健康\",\"start\":\"2026-10-18T09:00\",\"all_day\":false,\"weekday\":\"周日\",\"repeat\":\"none\"}}],\"reply\":\"好的，已帮你把体检时间修改为10月18日上午9点。\"}"
+  ],
+  "前一天提醒": [
+   "{\"intent\":\"remember\",\"search_query\":\"\",\"operations\":[{\"op\":\"update\",\"target_id\":1,\"content\":\"用户表弟的生日是12月5日。\",\"category\":\"RELATION\",\"schedule\":\"keep\",\"remind\":\"day_before\",\"event\":{\"title\":\"表弟生日\",\"start\":\"2026-12-05\",\"all_day\":true,\"weekday\":\"周六\",\"repeat\":\"yearly\"}}],\"reply\":\"\"}",
+   "{\"intent\":\"remember\",\"search_query\":\"\",\"operations\":[{\"op\":\"update\",\"target_id\":1,\"content\":\"用户表弟的生日是12月5日。\",\"category\":\"RELATION\",\"schedule\":\"keep\",\"remind\":\"day_before\"}],\"reply\":\"好的，已为你设置表弟生日前一天提醒。\"}"
+  ],
+  "指定提醒时刻": [
+   "{\"intent\":\"remember\",\"search_query\":\"\",\"operations\":[{\"op\":\"update\",\"target_id\":1,\"content\":\"用户表弟的生日是12月5日。\",\"category\":\"RELATION\",\"schedule\":\"keep\",\"remind\":\"08:30\"}],\"reply\":\"好的，我会在你表弟生日前一天早上8点半提醒你。\"}",
+   "{\"intent\":\"remember\",\"search_query\":\"\",\"operations\":[{\"op\":\"update\",\"target_id\":1,\"content\":\"用户表弟的生日是12月5日。\",\"category\":\"RELATION\",\"schedule\":\"keep\",\"remind\":\"08:30\",\"event\":{\"title\":\"表弟生日\",\"location\":\"\",\"start\":\"2026-12-05\",\"all_day\":true,\"weekday\":\"周六\",\"repeat\":\"yearly\"}}],\"reply\":\"\"}"
+  ],
+  "不要提醒": [
+   "{\"intent\":\"remember\",\"search_query\":\"\",\"operations\":[{\"op\":\"update\",\"target_id\":1,\"content\":\"用户表弟的生日是12月5日。\",\"category\":\"RELATION\",\"schedule\":\"keep\",\"remind\":\"none\"}],\"reply\":\"\"}"
+  ],
+  "提前三天提醒": [
+   "{\"intent\":\"remember\",\"search_query\":\"\",\"operations\":[{\"op\":\"update\",\"target_id\":1,\"content\":\"用户表弟的生日是12月5日。\",\"category\":\"RELATION\",\"schedule\":\"keep\",\"remind\":\"unsupported\"}],\"reply\":\"\"}",
+   "{\"intent\":\"remember\",\"search_query\":\"\",\"operations\":[{\"op\":\"update\",\"target_id\":1,\"content\":\"用户表弟的生日是12月5日。\",\"category\":\"RELATION\",\"schedule\":\"keep\",\"remind\":\"unsupported\"}],\"reply\":\"不好意思，目前仅支持提前1天提醒，无法设置提前3天的提醒哦。\"}"
+  ],
+  "只去掉日程": [
+   "{\"intent\":\"remember\",\"search_query\":\"\",\"operations\":[{\"op\":\"update\",\"target_id\":1,\"content\":\"用户表弟的生日是12月5日。\",\"category\":\"RELATION\",\"schedule\":\"remove\"}],\"reply\":\"\"}"
+  ],
+  "删过日程后补充内容": [
+   "{\"intent\":\"remember\",\"search_query\":\"\",\"operations\":[{\"op\":\"add\",\"content\":\"用户表弟生日想要乐高\",\"category\":\"RELATION\"}],\"reply\":\"\"}",
+   "{\"intent\":\"remember\",\"search_query\":\"\",\"operations\":[{\"op\":\"add\",\"content\":\"用户表弟生日想要乐高。\",\"category\":\"RELATION\"}]}"
+  ],
+  "删过日程后要求加回": [
+   "{\"intent\":\"remember\",\"search_query\":\"\",\"operations\":[{\"op\":\"update\",\"target_id\":1,\"content\":\"用户表弟的生日是12月5日。\",\"category\":\"RELATION\",\"schedule\":\"set\",\"event\":{\"title\":\"表弟生日\",\"start\":\"2026-12-05\",\"all_day\":true,\"weekday\":\"周六\",\"repeat\":\"yearly\"}}],\"reply\":\"\"}",
+   "{\"intent\":\"remember\",\"search_query\":\"\",\"operations\":[{\"op\":\"update\",\"target_id\":1,\"content\":\"用户表弟的生日是12月5日。\",\"category\":\"RELATION\",\"schedule\":\"set\",\"event\":{\"title\":\"表弟生日\",\"start\":\"2026-12-05\",\"all_day\":true,\"weekday\":\"周六\",\"repeat\":\"yearly\"}}]}"
+  ],
+  "新增时带提醒": [
+   "{\"intent\":\"remember\",\"search_query\":\"\",\"operations\":[{\"op\":\"add\",\"content\":\"用户2026年10月24日14:00去取护照。\",\"category\":\"EVENT\",\"remind\":\"unsupported\",\"event\":{\"title\":\"取护照\",\"start\":\"2026-10-24T14:00\",\"all_day\":false,\"weekday\":\"周六\",\"repeat\":\"none\"}}],\"reply\":\"\"}",
+   "{\"intent\":\"remember\",\"search_query\":\"\",\"operations\":[{\"op\":\"add\",\"content\":\"用户2026年10月24日14:00去取护照。\",\"category\":\"EVENT\",\"remind\":\"21:00\",\"event\":{\"title\":\"取护照\",\"start\":\"2026-10-24T14:00\",\"all_day\":false,\"weekday\":\"周六\",\"repeat\":\"none\"}}],\"reply\":\"\"}"
+  ],
+  "新增农历生日": [
+   "{\"intent\":\"remember\",\"search_query\":\"\",\"operations\":[{\"op\":\"add\",\"content\":\"用户舅舅的生日是农历冬月十二。\",\"category\":\"RELATION\",\"event\":{\"title\":\"舅舅生日\",\"repeat\":\"yearly\",\"all_day\":true,\"calendar\":\"lunar\",\"lunar_month\":11,\"lunar_day\":12,\"lunar_leap\":false,\"start\":\"\"}}]}",
+   "{\"intent\":\"remember\",\"search_query\":\"\",\"operations\":[{\"op\":\"add\",\"content\":\"用户的舅舅生日是农历冬月十二。\",\"category\":\"RELATION\",\"event\":{\"title\":\"舅舅生日\",\"repeat\":\"yearly\",\"calendar\":\"lunar\",\"lunar_month\":11,\"lunar_day\":12,\"lunar_leap\":false,\"all_day\":true,\"start\":\"\"}}],\"reply\":\"\"}"
+  ],
+  "只是提问": [
+   "{\"intent\":\"ask\",\"search_query\":\"用户表弟的生日是哪天\",\"operations\":[],\"reply\":\"你表弟的生日是12月5日。\"}",
+   "{\"intent\":\"ask\",\"search_query\":\"用户表弟的生日是哪天\",\"operations\":[]}"
+  ],
+  "忘掉": [
+   "{\"intent\":\"remember\",\"search_query\":\"\",\"operations\":[{\"op\":\"delete\",\"target_id\":2}]}",
+   "{\"intent\":\"remember\",\"search_query\":\"\",\"operations\":[{\"op\":\"delete\",\"target_id\":2}],\"reply\":\"\"}"
+  ]
+ }
+}

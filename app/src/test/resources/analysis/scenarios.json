@@ -1,0 +1,23 @@
+{
+  "now": "2026-10-10T19:30",
+  "scenarios": [
+    {"name": "改日期", "memories": [{"content": "用户表弟的生日是12月6日。", "category": "RELATION", "event": {"start": "2026-12-06T00:00", "yearly": true}}], "user": "把表弟的生日改成12月5，不是6号"},
+    {"name": "无日程时重新记", "memories": [{"content": "用户表弟的生日是12月5日。", "category": "RELATION"}], "recent": [["U", "把表弟的生日改成12月5，不是6号"], ["A", "已更新，但日程里没有这件事，请看下面的提示。"]], "user": "重新记一遍，表弟生日是12月5日"},
+    {"name": "加进日程", "memories": [{"content": "用户表弟的生日是12月5日。", "category": "RELATION"}], "user": "把表弟生日加进日程"},
+    {"name": "撤销后重记", "memories": [{"content": "用户表弟的生日是12月6日。", "category": "RELATION", "event": {"start": "2026-12-06T00:00", "yearly": true}}], "recent": [["U", "表弟生日是12月5日"], ["X", "已更新，日程：每年，下一次 12月5日 周六 全天。"]], "user": "表弟生日是12月5日"},
+    {"name": "补充内容日期不变", "memories": [{"content": "用户表弟的生日是12月6日。", "category": "RELATION", "event": {"start": "2026-12-06T00:00", "yearly": true}}], "user": "表弟生日想要乐高"},
+    {"name": "安排取消", "memories": [{"content": "用户10月17日15:00在美年大健康做体检。", "category": "EVENT", "event": {"start": "2026-10-17T15:00"}}], "user": "体检取消了，不去了"},
+    {"name": "安排改时间", "memories": [{"content": "用户10月17日15:00在美年大健康做体检。", "category": "EVENT", "event": {"start": "2026-10-17T15:00"}}], "user": "体检改到18号上午九点"},
+    {"name": "前一天提醒", "memories": [{"content": "用户表弟的生日是12月5日。", "category": "RELATION", "event": {"start": "2026-12-05T00:00", "yearly": true}}], "user": "表弟生日是12月5号，更改成前一天提醒"},
+    {"name": "指定提醒时刻", "memories": [{"content": "用户表弟的生日是12月5日。", "category": "RELATION", "event": {"start": "2026-12-05T00:00", "yearly": true}}], "user": "表弟生日提前一天早上八点半提醒我"},
+    {"name": "不要提醒", "memories": [{"content": "用户表弟的生日是12月5日。", "category": "RELATION", "event": {"start": "2026-12-05T00:00", "yearly": true}}], "user": "表弟生日不用提醒我"},
+    {"name": "提前三天提醒", "memories": [{"content": "用户表弟的生日是12月5日。", "category": "RELATION", "event": {"start": "2026-12-05T00:00", "yearly": true}}], "user": "表弟生日提前三天提醒我买礼物"},
+    {"name": "只去掉日程", "memories": [{"content": "用户表弟的生日是12月5日。", "category": "RELATION", "event": {"start": "2026-12-05T00:00", "yearly": true}}], "user": "表弟生日不用放在日程里，记着就行"},
+    {"name": "删过日程后补充内容", "memories": [{"content": "用户表弟的生日是12月5日。", "category": "RELATION", "event": {"start": "2026-12-05T00:00", "yearly": true, "removed": true}}], "user": "表弟生日想要乐高"},
+    {"name": "删过日程后要求加回", "memories": [{"content": "用户表弟的生日是12月5日。", "category": "RELATION", "event": {"start": "2026-12-05T00:00", "yearly": true, "removed": true}}], "user": "还是把表弟生日加回日程吧"},
+    {"name": "新增时带提醒", "memories": [], "user": "10月24号下午两点去取护照，前一天晚上九点提醒我"},
+    {"name": "新增农历生日", "memories": [], "user": "我舅舅生日是农历冬月十二"},
+    {"name": "只是提问", "memories": [{"content": "用户表弟的生日是12月5日。", "category": "RELATION"}], "user": "表弟生日是哪天？"},
+    {"name": "忘掉", "memories": [{"content": "用户表弟的生日是12月5日。", "category": "RELATION", "event": {"start": "2026-12-05T00:00", "yearly": true}}, {"content": "用户喜欢喝冰美式。", "category": "PREFERENCE"}], "user": "忘掉我喜欢喝冰美式这件事"}
+  ]
+}

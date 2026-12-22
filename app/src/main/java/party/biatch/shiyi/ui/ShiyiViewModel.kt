@@ -8,6 +8,10 @@ import java.time.ZonedDateTime
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.*
 import party.biatch.shiyi.domain.*
+import party.biatch.shiyi.engine.DateMentions
+import party.biatch.shiyi.engine.EventPlanner
+import party.biatch.shiyi.engine.EventSchedule
+import party.biatch.shiyi.engine.SchedulePlanner
 
 data class UiState(
     val now: ZonedDateTime,
@@ -28,6 +32,10 @@ data class UiState(
     val reindexProgress: String? = null,
     val needsReindex: Boolean = false,
     val editing: Memory? = null,
+    /** 日程改期后建议的新内容；null 表示从原内容开始编辑。 */
+    val editSuggestion: String? = null,
+    /** 日程对话框；null 表示没打开。 */
+    val eventDraft: EventDraft? = null,
     val editBusy: Boolean = false,
     val editError: String? = null,
     val citation: Pair<Citation, Memory?>? = null,
@@ -65,8 +73,11 @@ data class UiActions(
     val jumpTo: (Long) -> Unit = {},
     val scrolled: () -> Unit = {},
     val clearChat: () -> Unit = {},
-    /** 单独设置某个日程的提醒：前一天的时刻（null 跟随默认），或整条不提醒。 */
-    val setEventRemind: (Long, String?, Boolean) -> Unit = { _, _, _ -> },
+    val openEvent: (Long) -> Unit = {},
+    /** 打开某条记忆的日程；还没有就新建。 */
+    val scheduleMemory: (Long) -> Unit = {},
+    val saveEvent: (EventEdit) -> Unit = {},
+    val closeEvent: () -> Unit = {},
     val deleteEvent: (Long) -> Unit = {},
     val requestNotifications: () -> Unit = {},
     val testNotification: () -> Unit = {},
@@ -162,21 +173,61 @@ class ShiyiViewModel(private val deps: UiDeps, private val workDispatcher: Corou
         messageLimit.value = PAGE
         mutable.update { it.copy(notice = "对话记录已清空，记忆不受影响") }
     }
-    fun setEventRemind(id: Long, at: String?, muted: Boolean) = operation {
+    fun openEvent(id: Long) = operation {
         val event = deps.memories.getEvent(id) ?: error("Event missing")
-        // 提醒时刻由提醒同步按新设置重算并登记（或取消）闹钟
-        deps.memories.updateEvent(event.copy(remindDayBeforeAt = if (muted) event.remindDayBeforeAt else at, remindMuted = muted))
+        openEvent(event)
     }
+    private suspend fun openEvent(event: MemoryEvent, hint: String? = null) {
+        val source = deps.memories.get(event.memoryId)?.content
+        mutable.update { it.copy(eventDraft = EventDraft(event, source, hint)) }
+    }
+    fun scheduleMemory(memoryId: Long) = operation {
+        val memory = deps.memories.get(memoryId) ?: error("Memory missing")
+        val now = deps.time.now()
+        val existing = SchedulePlanner.pending(deps.memories.eventsOf(memoryId), now).firstOrNull()
+        openEvent(existing ?: suggestEvent(memory, now) ?: MemoryEvent(
+            0, memoryId, SchedulePlanner.title(memory.content), null,
+            now.toLocalDate().plusDays(1).atStartOfDay(now.zone).toInstant().toEpochMilli(), now.zone.id,
+            allDay = true, remindAt = emptyList(), status = EventStatus.UPCOMING,
+        ))
+    }
+    /** 按记忆内容里的日期给出日程；内容里没有明确日期时为 null。 */
+    private suspend fun suggestEvent(memory: Memory, now: ZonedDateTime): MemoryEvent? = SchedulePlanner.fromContent(memory.content, now)
+        ?.let { EventPlanner.plan(it, "", now, deps.settings.current()).event }?.copy(memoryId = memory.id)
+    fun saveEvent(edit: EventEdit) = operation {
+        val draft = state.value.eventDraft ?: return@operation
+        val old = if (draft.event.id == 0L) null else deps.memories.getEvent(draft.event.id) ?: error("Event missing")
+        // 以对话框里的日程为准：从记忆内容得出的农历月日也在里面
+        val base = draft.event
+        val event = EventSchedule.edit(
+            base.copy(remindDayBeforeAt = if (edit.muted) base.remindDayBeforeAt else edit.remindAt, remindMuted = edit.muted),
+            edit.date, edit.time, edit.yearly, deps.settings.current(), deps.time.now(),
+        )
+        // 闹钟由提醒同步按新的日程登记或取消
+        if (old == null) deps.memories.addEvent(event) else deps.memories.updateEvent(event)
+        mutable.update { it.copy(eventDraft = null) }
+        // 日期改了，记忆里还写着原来的日期：打开编辑框，填好建议的内容让用户确认
+        val memory = deps.memories.get(event.memoryId)?.takeIf { it.active } ?: return@operation
+        val suggestion = old?.let { DateMentions.replace(memory.content, it, event) } ?: return@operation
+        mutable.update { it.copy(editing = memory, editSuggestion = suggestion, editError = null) }
+    }
+    fun closeEvent() { mutable.update { it.copy(eventDraft = null) } }
     /** 只删日程（闹钟由提醒同步取消），所属记忆保留。 */
-    fun deleteEvent(id: Long) = operation { deps.memories.deleteEvent(id) }
-    fun undo(id: Long) = operation { deps.engine.undo(id) }
+    fun deleteEvent(id: Long) = operation {
+        deps.memories.deleteEvent(id)
+        mutable.update { it.copy(eventDraft = null) }
+    }
+    fun undo(id: Long) = operation {
+        val reason = deps.engine.undo(id)
+        mutable.update { it.copy(error = reason) }
+    }
     fun pin(memory: Memory) = operation { deps.memories.setPinned(memory.id, !memory.pinned) }
     fun delete(id: Long) = operation { deps.memories.deactivate(id) }
     fun edit(id: Long) = operation {
         val memory = deps.memories.get(id) ?: error("Memory missing")
-        if (memory.active) mutable.update { it.copy(editing = memory, editError = null) }
+        if (memory.active) mutable.update { it.copy(editing = memory, editSuggestion = null, editError = null) }
     }
-    fun closeEdit() { if (!state.value.editBusy) mutable.update { it.copy(editing = null, editError = null) } }
+    fun closeEdit() { if (!state.value.editBusy) mutable.update { it.copy(editing = null, editSuggestion = null, editError = null) } }
     fun saveEdit(content: String, category: MemoryCategory) {
         val memory = state.value.editing ?: return
         if (content.isBlank() || state.value.editBusy) return
@@ -189,11 +240,27 @@ class ShiyiViewModel(private val deps: UiDeps, private val workDispatcher: Corou
                     // Persist with the model actually used, even if settings change during the call.
                     deps.memories.editContent(memory.id, content.trim(), category, vector, provider.modelId)
                 }
-                mutable.update { it.copy(editing = null) }
+                mutable.update { it.copy(editing = null, editSuggestion = null) }
+                withContext(workDispatcher) { checkSchedule(memory, content.trim()) }
             } catch (cancelled: CancellationException) { throw cancelled
             } catch (error: Exception) { mutable.update { it.copy(editError = friendlyError(error)) }
             } finally { mutable.update { it.copy(editBusy = false) } }
         }
+    }
+    /** 手动改了记忆里的日期，名下日程还是原来的：打开日程对话框，填好新日期让用户确认。 */
+    private suspend fun checkSchedule(old: Memory, content: String) {
+        val now = deps.time.now()
+        val event = SchedulePlanner.outdatedEvent(old.content, content, deps.memories.eventsOf(old.id), now) ?: return
+        val suggested = suggestEvent(old.copy(content = content), now)?.let {
+            it.copy(id = event.id, title = event.title, location = event.location,
+                remindDayBeforeAt = event.remindDayBeforeAt, remindMuted = event.remindMuted,
+                repeat = when {
+                    it.repeat != EventRepeat.NONE || event.repeat == EventRepeat.NONE -> it.repeat
+                    it.lunarMonth != null -> EventRepeat.LUNAR_YEARLY
+                    else -> EventRepeat.YEARLY
+                })
+        }
+        openEvent(suggested ?: event, "记忆里的日期改了，日程要一起改吗？")
     }
     fun citation(citation: Citation) = operation {
         val memory = deps.memories.get(citation.memoryId)

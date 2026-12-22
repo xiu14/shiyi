@@ -14,12 +14,10 @@ import androidx.compose.ui.unit.*
 import java.time.*
 import java.time.temporal.TemporalAdjusters
 import party.biatch.shiyi.domain.EventStatus
-import party.biatch.shiyi.domain.MemoryEvent
 import party.biatch.shiyi.ui.theme.BrandSerif
 
 @Composable
 fun ScheduleScreen(state: UiState, actions: UiActions = UiActions()) {
-    var editing by remember { mutableStateOf<MemoryEvent?>(null) }
     var selectedDay by rememberSaveable(state.now.toLocalDate().toString()) { mutableStateOf(state.now.toLocalDate().toString()) }
     val selected = LocalDate.parse(selectedDay)
     val firstDay = state.now.toLocalDate().with(TemporalAdjusters.previousOrSame(DayOfWeek.SUNDAY))
@@ -55,7 +53,7 @@ fun ScheduleScreen(state: UiState, actions: UiActions = UiActions()) {
         items(events, key = { it.id }) { event ->
             val zone = ZoneId.of(event.zoneId)
             val date = localDate(event.startAt, zone)
-            Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min).clickable { editing = event }) {
+            Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min).clickable { actions.openEvent(event.id) }) {
                 Column(Modifier.width(84.dp).padding(top = 4.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     // 每年重复的日程今年已过时显示的是明年，不在今年的都标出年份
                     if (date.year != state.now.year) MutedText("${date.year}年", small = true)
@@ -77,52 +75,4 @@ fun ScheduleScreen(state: UiState, actions: UiActions = UiActions()) {
             }
         }
     }
-    editing?.let { event ->
-        val source = state.memories.firstOrNull { it.id == event.memoryId }?.content
-        RemindTimeDialog(event, source, state.settings.remindDayBeforeAt, onDismiss = { editing = null },
-            onDelete = { actions.deleteEvent(event.id); editing = null }) { at, muted ->
-            actions.setEventRemind(event.id, at, muted); editing = null
-        }
-    }
-}
-
-private enum class RemindChoice { DEFAULT, CUSTOM, MUTED }
-
-/** 单独设置某个日程的提醒：跟随默认、单独设置前一天的时刻，或不提醒；也可以删除这个日程。 */
-@Composable
-private fun RemindTimeDialog(event: MemoryEvent, source: String?, defaultAt: String, onDismiss: () -> Unit,
-    onDelete: () -> Unit, onSave: (String?, Boolean) -> Unit) {
-    var confirmDelete by remember { mutableStateOf(false) }
-    if (confirmDelete) {
-        AlertDialog(onDismissRequest = onDismiss, title = { Text("删除「${event.title}」？") },
-            text = { Text("只删除这个日程和它的提醒，记忆会保留。") },
-            confirmButton = { TextButton(onClick = onDelete) { Text("删除", color = MaterialTheme.colorScheme.error) } },
-            dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text("取消") } })
-        return
-    }
-    var choice by remember { mutableStateOf(when {
-        event.remindMuted -> RemindChoice.MUTED
-        event.remindDayBeforeAt != null -> RemindChoice.CUSTOM
-        else -> RemindChoice.DEFAULT
-    }) }
-    var time by remember { mutableStateOf(event.remindDayBeforeAt ?: defaultAt) }
-    val valid = choice != RemindChoice.CUSTOM || time.matches(Regex("([01][0-9]|2[0-3]):[0-5][0-9]"))
-    AlertDialog(onDismissRequest = onDismiss, title = { Text(event.title) }, text = {
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            source?.let { MutedText("来自记忆：$it", small = true) }
-            MutedText("提醒")
-            listOf(RemindChoice.DEFAULT to "前一天 $defaultAt（默认）", RemindChoice.CUSTOM to "前一天，单独设置时间", RemindChoice.MUTED to "不提醒，只记下").forEach { (option, label) ->
-                Row(Modifier.fillMaxWidth().clickable { choice = option }, verticalAlignment = Alignment.CenterVertically) {
-                    RadioButton(choice == option, onClick = { choice = option }); Text(label)
-                }
-            }
-            if (choice == RemindChoice.CUSTOM) OutlinedTextField(time, { time = it }, label = { Text("HH:mm") }, singleLine = true, isError = !valid)
-            TextButton(onClick = { confirmDelete = true }, contentPadding = PaddingValues(0.dp)) {
-                Text("删除这个日程", color = MaterialTheme.colorScheme.error)
-            }
-        }
-    }, confirmButton = { TextButton(onClick = {
-        onSave(if (choice == RemindChoice.CUSTOM) time else null, choice == RemindChoice.MUTED)
-    }, enabled = valid) { Text("保存") } },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("取消") } })
 }

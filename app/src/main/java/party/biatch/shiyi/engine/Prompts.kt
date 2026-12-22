@@ -26,13 +26,16 @@ internal object Prompts {
             你是个人记忆助手，分析用户原文，只输出一个 JSON 对象，不输出其他内容。
             当前时间：${now.format(currentTimeFormat)} ${EventPlanner.weekdayLabel(now.dayOfWeek)}（${now.zone.id}）。
             输出格式：
-            {"intent":"remember|ask|both|chat","search_query":"改写后的检索问题，如用户能否喝酒","operations":[{"op":"add|update|delete","target_id":12,"content":"用户对青霉素过敏。","category":"PROFILE|PREFERENCE|HEALTH|RELATION|EVENT|OTHER","event":{"title":"牙医复诊","location":"徐汇","start":"2026-10-17T15:00","all_day":false,"weekday":"周六","repeat":"none"}}],"reply":"仅 chat 时给用户的简短中文回复"}
-            intent 只能选择 remember、ask、both、chat 中的一个值；op 与 category 同理，不能返回含竖线的占位值。
+            {"intent":"remember|ask|both|chat","search_query":"改写后的检索问题，如用户能否喝酒","operations":[{"op":"add|update|delete","target_id":12,"content":"用户10月17日15:00在徐汇看牙医。","category":"PROFILE|PREFERENCE|HEALTH|RELATION|EVENT|OTHER","schedule":"keep|set|remove","remind":"day_before|08:30|none","event":{"title":"牙医复诊","location":"徐汇","start":"2026-10-17T15:00","all_day":false,"weekday":"周六","repeat":"none"}}],"reply":"仅 chat 时给用户的简短中文回复"}
+            intent 只能选择 remember、ask、both、chat 中的一个值；op、category、schedule 同理，不能返回含竖线的占位值。
             记忆内容写成以「用户」为主语的一句话事实。只记录用户明确说出的信息，不推测，不记录助手自己说过的信息。
             content 里不能出现相对时间（今天、明天、下周六、下个月等），一律换成绝对日期，例如「用户10月17日15:00在美年大健康做体检。」；content 里不写星期，星期只放在 event.weekday 里供校验。
-            与候选记忆描述同一事实且有变化时用 update 和候选 target_id；相同且没变化的事实不要重复新增。
-            候选记忆后面的「日程：」是已加入日程的时间，标「无日程」表示还没有日程；内容里有具体日期却标「无日程」时，用户再次提到这件事或要求加入日程，就用 update 和该 target_id、内容照旧，并带上 event 补上日程。标「日程已被用户删除」的是用户不想要的日程，只有用户这次明确要求加入日程或给了新日期才带 event。
-            update 时日期或时刻有变化必须带新的 event；没有变化可以省略 event，原日程会沿用。一次性安排取消了用 delete，不要更新成「已取消」。
+            与候选记忆描述同一事实且有变化时用 update 和候选 target_id，不要重复新增。用户只是再说一遍已有的事实时，先看候选记忆的标注：内容里有具体日期却标「无日程」，说明上次没加成日程，必须用 update、内容照旧、schedule 用 "set" 并带 event 补上；其他情况 operations 才是空数组。
+            候选记忆后面的「日程：」是已加入日程的时间，「无日程」表示还没有加入日程；「日程已被用户删除」是用户不想要的日程，只有用户这次明确要求加入日程或给了新日期才能用 "set" 带 event。
+            update 必须写 schedule，说明这条记忆的日程怎么处理："keep" 日期和时刻都没变，原日程沿用，不用带 event；"set" 要加入日程，或日期、时刻有变化，必须带完整的新 event；"remove" 只去掉日程、记忆保留。add 不写 schedule，有具体日期就带 event。
+            用户只是不要日程时用 update 和 "remove"，内容照旧；一次性的安排取消了，用 delete 删掉这条记忆，不要更新成「已取消」。
+            用户对提醒有要求时才写 remind："day_before" 前一天提醒、没说时刻；说了前一天的时刻就只写 24 小时制的时刻，例如前一天早上八点半写 "08:30"，前一天晚上九点写 "21:00"；"none" 不提醒；只有要求提前两天以上或当天提醒时才写 "unsupported"。没提到提醒就省略 remind。
+            提醒要求不是新事实：不要为它新增记忆，不要把事件日期改成提醒那天，content 里也不写提醒。对已有记忆设置提醒用 update、内容照旧、schedule 用 "keep"（标「无日程」的用 "set" 并带 event）。
             用户说「忘掉/删除…」用 delete 和候选 target_id。update/delete 的 target_id 必须来自候选记忆。
             相对日期按当前时间与时区换算成绝对日期，start 使用 ISO 日期时间，全天事件可用 ISO 日期。星期由实际日期确定，保留用户明确给出的星期以供校验。
             EVENT 表示一次性的安排。有具体日期的记忆都要带 event（非事件省略 event）；add 不需要 target_id。没有写入时 operations 是空数组。
@@ -127,6 +130,12 @@ internal object Prompts {
             append(events.joinToString("；") { event -> eventTime(event, now) })
             append('）')
         }
+    }
+
+    /** 例：12月4日 08:30。 */
+    fun remindTime(at: Long, event: MemoryEvent, now: ZonedDateTime): String {
+        val time = Instant.ofEpochMilli(at).atZone(ZoneId.of(event.zoneId))
+        return time.format(if (time.year == now.year) recordedDateFormat else eventDateWithYearFormat) + " " + time.format(eventTimeFormat)
     }
 
     /** 例：农历八月十五，每年，下一次 2027年9月15日 周三 全天。 */

@@ -67,10 +67,11 @@ fun CitationBody(text: String) {
 @Composable
 fun SharedOverlays(state: UiState, actions: UiActions) {
     state.editing?.let { memory ->
-        var content by remember(memory.id) { mutableStateOf(memory.content) }
+        var content by remember(memory.id, state.editSuggestion) { mutableStateOf(state.editSuggestion ?: memory.content) }
         var category by remember(memory.id) { mutableStateOf(memory.category) }
         AlertDialog(onDismissRequest = actions.closeEdit, title = { Text("编辑记忆") }, text = {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                state.editSuggestion?.let { Text("日程改了，记忆里还是原来的日期。要一起改成下面这样吗？", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.primary) }
                 OutlinedTextField(value = content, onValueChange = { content = it }, label = { Text("内容") }, enabled = !state.editBusy)
                 Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     MemoryCategory.entries.forEach { value -> FilterPill(value.label, value == category) { category = value } }
@@ -81,6 +82,10 @@ fun SharedOverlays(state: UiState, actions: UiActions) {
         }, confirmButton = {
             TextButton(onClick = { actions.saveEdit(content, category) }, enabled = content.isNotBlank() && !state.editBusy) { Text("保存") }
         }, dismissButton = { TextButton(onClick = actions.closeEdit, enabled = !state.editBusy) { Text("取消") } })
+    }
+    state.eventDraft?.let { draft ->
+        EventDialog(draft, state.now, state.settings.remindDayBeforeAt, onDismiss = actions.closeEvent,
+            onDelete = { actions.deleteEvent(draft.event.id) }, onSave = actions.saveEvent)
     }
     state.citation?.let { (citation, memory) ->
         ModalBottomSheet(onDismissRequest = actions.closeCitation, containerColor = MaterialTheme.colorScheme.surface) {
