@@ -47,8 +47,8 @@ interface VectorDao {
 
 @Dao
 interface EventDao {
-    /** 日程页用：所属记忆被删除（软删除）或被更新取代后，事件不再显示。 */
-    @Query("SELECT e.* FROM events e JOIN memories m ON m.id = e.memoryId WHERE e.status = 'UPCOMING' AND m.active = 1 AND e.startAt >= :fromMillis ORDER BY e.startAt, e.id")
+    /** 日程页用：所属记忆被删除（软删除）或被更新取代后，事件不再显示。全天事件的 startAt 是当天零点，当天内仍要显示。 */
+    @Query("SELECT e.* FROM events e JOIN memories m ON m.id = e.memoryId WHERE e.status = 'UPCOMING' AND m.active = 1 AND (e.startAt >= :fromMillis OR (e.allDay = 1 AND e.startAt > :fromMillis - 86400000)) ORDER BY e.startAt, e.id")
     fun observeUpcoming(fromMillis: Long): Flow<List<EventEntity>>
 
     @Query("SELECT * FROM events WHERE startAt >= :fromMillis AND startAt <= :toMillis ORDER BY startAt, id")
@@ -66,7 +66,7 @@ interface EventDao {
     /** 一次性修复用：被更新取代的旧记忆名下未完成的事件，新记忆在前。 */
     @Query("SELECT e.* FROM events e JOIN memories m ON m.id = e.memoryId WHERE m.active = 0 AND m.supersededBy IS NOT NULL AND e.status = 'UPCOMING' ORDER BY m.id DESC, e.startAt, e.id")
     suspend fun ofSuperseded(): List<EventEntity>
-    @Query("DELETE FROM events WHERE id = :id") suspend fun delete(id: Long)
+    @Query("UPDATE events SET status = 'CANCELLED' WHERE id = :id") suspend fun cancel(id: Long)
     @Query("DELETE FROM events") suspend fun clear()
     @Query("SELECT * FROM events ORDER BY id") suspend fun all(): List<EventEntity>
 }

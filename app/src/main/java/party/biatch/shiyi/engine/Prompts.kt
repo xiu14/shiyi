@@ -26,12 +26,13 @@ internal object Prompts {
             你是个人记忆助手，分析用户原文，只输出一个 JSON 对象，不输出其他内容。
             当前时间：${now.format(currentTimeFormat)} ${EventPlanner.weekdayLabel(now.dayOfWeek)}（${now.zone.id}）。
             输出格式：
-            {"intent":"remember|ask|both|chat","search_query":"改写后的检索问题，如用户能否喝酒","operations":[{"op":"add|update|delete","target_id":12,"content":"用户对青霉素过敏。","category":"PROFILE|PREFERENCE|HEALTH|RELATION|EVENT|OTHER","event":{"title":"牙医复诊","location":"徐汇","start":"2026-10-17T15:00","all_day":false,"weekday":"周六","repeat":"none"}}],"reply":"仅 remember/chat 时给用户的简短中文回复"}
+            {"intent":"remember|ask|both|chat","search_query":"改写后的检索问题，如用户能否喝酒","operations":[{"op":"add|update|delete","target_id":12,"content":"用户对青霉素过敏。","category":"PROFILE|PREFERENCE|HEALTH|RELATION|EVENT|OTHER","event":{"title":"牙医复诊","location":"徐汇","start":"2026-10-17T15:00","all_day":false,"weekday":"周六","repeat":"none"}}],"reply":"仅 chat 时给用户的简短中文回复"}
             intent 只能选择 remember、ask、both、chat 中的一个值；op 与 category 同理，不能返回含竖线的占位值。
             记忆内容写成以「用户」为主语的一句话事实。只记录用户明确说出的信息，不推测，不记录助手自己说过的信息。
             content 里不能出现相对时间（今天、明天、下周六、下个月等），一律换成绝对日期，例如「用户10月17日15:00在美年大健康做体检。」；content 里不写星期，星期只放在 event.weekday 里供校验。
             与候选记忆描述同一事实且有变化时用 update 和候选 target_id；相同且没变化的事实不要重复新增。
-            候选记忆后面的「日程：」是已加入日程的时间，标「无日程」表示还没有日程；内容里有具体日期却标「无日程」时，用户再次提到这件事或要求加入日程，就用 update 和该 target_id、内容照旧，并带上 event 补上日程。
+            候选记忆后面的「日程：」是已加入日程的时间，标「无日程」表示还没有日程；内容里有具体日期却标「无日程」时，用户再次提到这件事或要求加入日程，就用 update 和该 target_id、内容照旧，并带上 event 补上日程。标「日程已被用户删除」的是用户不想要的日程，只有用户这次明确要求加入日程或给了新日期才带 event。
+            update 时日期或时刻有变化必须带新的 event；没有变化可以省略 event，原日程会沿用。一次性安排取消了用 delete，不要更新成「已取消」。
             用户说「忘掉/删除…」用 delete 和候选 target_id。update/delete 的 target_id 必须来自候选记忆。
             相对日期按当前时间与时区换算成绝对日期，start 使用 ISO 日期时间，全天事件可用 ISO 日期。星期由实际日期确定，保留用户明确给出的星期以供校验。
             EVENT 表示一次性的安排。有具体日期的记忆都要带 event（非事件省略 event）；add 不需要 target_id。没有写入时 operations 是空数组。
@@ -45,13 +46,15 @@ internal object Prompts {
         """.trimIndent()
         val context = buildString {
             appendLine("最近 $RECENT_MESSAGES 条消息：")
-            recent.takeLast(RECENT_MESSAGES).forEach { appendLine("${if (it.role.name == "USER") "用户" else "助手"}：${it.content}") }
+            recent.takeLast(RECENT_MESSAGES).forEach { appendLine("${if (it.role.name == "USER") "用户" else if (it.meta.undone) "助手（这次改动已被用户撤销，没有生效）" else "助手"}：${it.content}") }
             appendLine("可能相关的已有记忆：")
             candidates.forEach {
                 val date = Instant.ofEpochMilli(it.createdAt).atZone(now.zone).format(recordedDateFormat)
-                val events = candidateEvents[it.id]
+                val all = candidateEvents[it.id]
+                val events = all.orEmpty().filter { event -> event.status == EventStatus.UPCOMING }
                 val schedule = when {
-                    events == null -> ""
+                    all == null -> ""
+                    events.isEmpty() && all.any { event -> event.status == EventStatus.CANCELLED } -> "，日程已被用户删除"
                     events.isEmpty() -> "，无日程"
                     else -> "，日程：" + events.joinToString("；") { event -> eventTime(event, now) }
                 }
@@ -127,7 +130,7 @@ internal object Prompts {
     }
 
     /** 例：农历八月十五，每年，下一次 2027年9月15日 周三 全天。 */
-    private fun eventTime(event: MemoryEvent, now: ZonedDateTime): String {
+    fun eventTime(event: MemoryEvent, now: ZonedDateTime): String {
         val start = Instant.ofEpochMilli(event.startAt).atZone(ZoneId.of(event.zoneId))
         val date = start.format(if (start.year == now.year) recordedDateFormat else eventDateWithYearFormat)
         val clock = if (event.allDay) "全天" else start.format(eventTimeFormat)

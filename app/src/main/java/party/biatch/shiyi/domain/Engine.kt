@@ -68,9 +68,11 @@ interface MemoryStore {
     suspend fun putVector(memoryId: Long, vector: FloatArray, modelId: String)
 
     // 事件
+    /** [fromMillis] 之后的日程，含当天的全天日程。 */
     fun observeUpcomingEvents(fromMillis: Long): Flow<List<MemoryEvent>>
     suspend fun addEvent(event: MemoryEvent): Long
     suspend fun eventsBetween(fromMillis: Long, toMillis: Long): List<MemoryEvent>
+    /** 用户删除日程：标成 CANCELLED 而不删行，之后更新记忆时才知道别再加回来。 */
     suspend fun deleteEvent(id: Long)
     suspend fun getEvent(id: Long): MemoryEvent?
     /** 某条记忆名下的全部事件（不论状态与记忆是否有效）。 */

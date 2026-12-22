@@ -39,22 +39,39 @@ class EventPlannerTest {
         assertEquals(epoch("2026-10-17T00:00:00+08:00"), event.startAt)
     }
 
-    @Test fun acceptsMonthDayOnlyAndSpacedDateTime() {
-        val yearly = EventInput("姐姐生日", null, "", false, null, repeat = "yearly")
-        for (start in listOf("11-28", "--11-28", "11月28日", "11/28")) {
+    @Test fun acceptsLooseDateSpellings() {
+        val yearly = EventInput("表弟生日", null, "", false, null, repeat = "yearly")
+        for (start in listOf("12-05", "--12-05", "12月5日", "12/5", "12月5号", "2026年12月5日", "2026/12/05", "2026-12-5", "1998年12月5日", "2026年12月5日（周六）")) {
             val event = EventPlanner.plan(yearly.copy(start = start), "", now, AppSettings()).event
             assertNotNull(start, event)
-            assertEquals(start, epoch("2026-11-28T00:00:00+08:00"), event!!.startAt)
+            assertEquals(start, epoch("2026-12-05T00:00:00+08:00"), event!!.startAt)
             assertTrue(start, event.allDay)
-            assertEquals("--11-28", event.repeatMonthDay)
+            assertEquals("--12-05", event.repeatMonthDay)
         }
         // 只有月日的一次性事件取今天起的下一次：10 月 1 日已过，落到明年
         val past = EventPlanner.plan(input.copy(start = "10-01"), "", now, AppSettings()).event!!
         assertEquals(epoch("2027-10-01T00:00:00+08:00"), past.startAt)
-        val spaced = EventPlanner.plan(input.copy(start = "2026-10-17 15:00"), "", now, AppSettings()).event!!
-        assertEquals(epoch("2026-10-17T15:00:00+08:00"), spaced.startAt)
-        assertFalse(spaced.allDay)
-        assertNull(EventPlanner.plan(input.copy(start = "13-40"), "", now, AppSettings()).event)
+        for (start in listOf("2026-10-17 15:00", "2026-10-17 15:00:00", "10月17日 15:00", "10-17T15:00", "2026年10月17日下午3点", "2026/10/17 15点", "2026年10月17日 周六 15:00")) {
+            val timed = EventPlanner.plan(input.copy(start = start), "", now, AppSettings()).event
+            assertNotNull(start, timed)
+            assertEquals(start, epoch("2026-10-17T15:00:00+08:00"), timed!!.startAt)
+            assertFalse(start, timed.allDay)
+        }
+        assertEquals(epoch("2026-10-17T09:30:00+08:00"), EventPlanner.plan(input.copy(start = "2026-10-17 9点半"), "", now, AppSettings()).event!!.startAt)
+        for (start in listOf("13-40", "2026-10-17 25:00", "10月17日 晚上12点", "15:00", "2027-02-29", "2026-11")) {
+            assertNull(start, EventPlanner.plan(input.copy(start = start), "", now, AppSettings()).event)
+        }
+    }
+
+    @Test fun leapDayBirthdayKeepsTheTwentyNinth() {
+        for (start in listOf("02-29", "2月29日", "2027-02-29")) {
+            val event = EventPlanner.plan(EventInput("生日", null, start, true, null, repeat = "yearly"), "", now, AppSettings()).event
+            assertNotNull(start, event)
+            assertEquals(start, "--02-29", event!!.repeatMonthDay)
+            assertEquals(start, epoch("2027-02-28T00:00:00+08:00"), event.startAt)
+        }
+        // 一次性的 2 月 29 日等到闰年
+        assertEquals(epoch("2028-02-29T00:00:00+08:00"), EventPlanner.plan(input.copy(start = "2月29日"), "", now, AppSettings()).event!!.startAt)
     }
 
     @Test fun allDayOmitsHourReminderAndAcceptsDateOnly() {
@@ -73,7 +90,8 @@ class EventPlannerTest {
     @Test fun invalidEventTimeProducesWarningRatherThanCrashing() {
         val result = EventPlanner.plan(input.copy(start = "下周五"), "", now, AppSettings())
         assertNull(result.event)
-        assertEquals("事件时间无法识别，请确认", result.warning)
+        assertEquals("事件时间无法识别（下周五），没有加入日程，请确认", result.warning)
+        assertEquals("事件时间无法识别，没有加入日程，请确认", EventPlanner.plan(input.copy(start = " "), "", now, AppSettings()).warning)
     }
 
     @Test fun dayBeforeUsesCalendarAcrossDaylightSavingChange() {

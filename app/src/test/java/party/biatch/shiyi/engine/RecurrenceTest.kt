@@ -66,7 +66,7 @@ class RecurrenceTest {
     @Test fun invalidLunarDateWarnsInsteadOfGuessing() {
         val planned = EventPlanner.plan(lunarBirthday.copy(lunarMonth = 13), "", now, AppSettings())
         assertNull(planned.event)
-        assertEquals("农历日期无法换算，请确认", planned.warning)
+        assertEquals("农历日期无法换算（13月15日），没有加入日程，请确认", planned.warning)
     }
 
     @Test fun solarYearlyTakesNextOccurrenceAndFeb29FallsBackTo28() {

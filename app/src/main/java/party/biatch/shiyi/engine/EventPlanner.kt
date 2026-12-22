@@ -26,15 +26,18 @@ internal object EventPlanner {
             input.lunar -> EventRepeat.LUNAR_YEARLY
             else -> EventRepeat.YEARLY
         }
-        val parsed = if (input.lunar) null else parseStart(input.start, now)
+        val parsed = if (input.lunar) null else parseStart(input.start, repeat == EventRepeat.YEARLY, now)
         // 只给了日期没给时刻，就是全天，不管模型有没有标 all_day
         val solarAllDay = input.allDay || parsed?.dateOnly == true
         val solarStart = parsed?.at?.let { if (solarAllDay) it.toLocalDate().atStartOfDay(now.zone) else it }
-        val monthDay = solarStart?.let(MonthDay::from)?.takeIf { repeat == EventRepeat.YEARLY }
+        val monthDay = parsed?.monthDay?.takeIf { repeat == EventRepeat.YEARLY }
         val start = if (input.lunar) lunarStart(input, repeat, now)
-            else if (monthDay != null) nextYearly(monthDay, solarStart.toLocalTime(), solarAllDay, now) else solarStart
+            else if (monthDay != null && solarStart != null) nextYearly(monthDay, solarStart.toLocalTime(), solarAllDay, now) else solarStart
         if (start == null) {
-            return PlannedEvent(null, if (input.lunar) "农历日期无法换算，请确认" else "事件时间无法识别，请确认")
+            // 带上模型给的原文，下次再认不出时能看到到底写了什么
+            val raw = if (input.lunar) "${input.lunarMonth ?: "?"}月${input.lunarDay ?: "?"}日" else input.start.trim().take(40)
+            val shown = if (raw.isEmpty()) "" else "（$raw）"
+            return PlannedEvent(null, (if (input.lunar) "农历日期无法换算" else "事件时间无法识别") + "$shown，没有加入日程，请确认")
         }
         // 农历和每年重复的日期由代码算出，用户说的星期只对一次性的公历事件做校验
         val warning = if (input.lunar || repeat != EventRepeat.NONE) null else weekdayWarning(input, userText, start)
@@ -74,32 +77,50 @@ internal object EventPlanner {
         return date.atTime(time).atZone(now.zone)
     }
 
-    private class ParsedStart(val at: ZonedDateTime, val dateOnly: Boolean)
-
-    /** 日期写法 2026-11-28 15:00（空格分隔）先规范成 ISO。 */
-    private val spacedDateTime = Regex("""^(\d{4}-\d{1,2}-\d{1,2}) +(\d)""")
-    /** 只有月日：11-28、--11-28、11/28、11月28日。 */
-    private val monthDayOnly = Regex("""^(?:--)?(\d{1,2})[-/月](\d{1,2})日?$""")
+    /** [monthDay] 是原始月日：平年没有 2 月 29 日，[at] 落在 28 日，每年重复仍按 29 日记。 */
+    private class ParsedStart(val at: ZonedDateTime, val dateOnly: Boolean, val monthDay: MonthDay = MonthDay.from(at))
 
     /**
-     * 模型给的 start：ISO 日期时间、带时区的日期时间、纯日期（全天），或只有月日（取今天起的下一次，全天）。
-     * 认不出返回 null。
+     * 非 ISO 的写法：年可省略，分隔符可以是 - / . 或年月日，时刻可省略。
+     * 例：2026年12月5日、2026/12/5、2026-1-5 9:00、12月5日 下午3点、--12-05。
      */
-    private fun parseStart(raw: String, now: ZonedDateTime): ParsedStart? {
-        val text = raw.trim().replace(spacedDateTime, "$1T$2")
+    private val looseStart = Regex(
+        """^(?:(\d{4})\s*[-/.年]\s*|--)?(\d{1,2})\s*[-/.月]\s*(\d{1,2})\s*[日号]?""" +
+            """(?:[T\s]*(凌晨|上午|早上|中午|下午|傍晚|晚上)?\s*(\d{1,2})(?:[:：](\d{1,2})(?::\d{1,2})?|[点时](?:(半)|(\d{1,2})分?)?))?$""",
+    )
+
+    private val weekdayNote = Regex("""\s*[（(]?(?:周|星期|礼拜)[一二三四五六日天][）)]?\s*""")
+
+    /** 模型给的 start：ISO 日期时间、带时区的日期时间、纯日期（全天），或 [looseStart] 的写法。认不出返回 null。 */
+    private fun parseStart(raw: String, yearly: Boolean, now: ZonedDateTime): ParsedStart? {
+        val text = raw.replace(weekdayNote, " ").trim()
         if (text.isEmpty()) return null
         try { return ParsedStart(LocalDateTime.parse(text).atZone(now.zone), false) } catch (_: DateTimeParseException) {}
         try { return ParsedStart(OffsetDateTime.parse(text).atZoneSameInstant(now.zone), false) } catch (_: DateTimeParseException) {}
         try { return ParsedStart(LocalDate.parse(text).atStartOfDay(now.zone), true) } catch (_: DateTimeParseException) {}
-        val match = monthDayOnly.matchEntire(text) ?: return null
-        val monthDay = try {
-            MonthDay.of(match.groupValues[1].toInt(), match.groupValues[2].toInt())
+        val match = looseStart.matchEntire(text) ?: return null
+        val (year, month, day, period, hour, minute, half, minuteText) = match.destructured
+        return try {
+            val monthDay = MonthDay.of(month.toInt(), day.toInt())
+            val today = now.toLocalDate()
+            val date = when {
+                year.isNotEmpty() && (yearly || monthDay.isValidYear(year.toInt())) -> monthDay.atYear(year.toInt())
+                year.isNotEmpty() -> return null
+                // 没写年份：今天起的下一次；一次性的 2 月 29 日要等到闰年
+                else -> (today.year..today.year + 8).first {
+                    (yearly || monthDay.isValidYear(it)) && !monthDay.atYear(it).isBefore(today)
+                }.let(monthDay::atYear)
+            }
+            if (hour.isEmpty()) return ParsedStart(date.atStartOfDay(now.zone), true, monthDay)
+            var clockHour = hour.toInt()
+            // 「晚上 12 点」「凌晨 12 点」说不清是哪一天，不猜
+            if (period in setOf("晚上", "凌晨") && clockHour == 12) return null
+            if (clockHour < 12 && (period in setOf("下午", "傍晚", "晚上") || (period == "中午" && clockHour < 11))) clockHour += 12
+            val clockMinute = if (half.isNotEmpty()) 30 else (minute + minuteText).ifEmpty { "0" }.toInt()
+            ParsedStart(date.atTime(clockHour, clockMinute).atZone(now.zone), false, monthDay)
         } catch (_: java.time.DateTimeException) {
-            return null
+            null
         }
-        val today = now.toLocalDate()
-        val date = monthDay.atYear(today.year).let { if (it.isBefore(today)) monthDay.atYear(today.year + 1) else it }
-        return ParsedStart(date.atStartOfDay(now.zone), true)
     }
 
     private fun clockOf(raw: String): LocalTime? = try {
@@ -159,14 +180,20 @@ object ReminderPlan {
 
 /** 每年重复的事件过期后顺延到下一次。 */
 object EventSchedule {
+    /** 还没过去：全天事件到当天结束，定时事件到开始时刻。 */
+    fun isPending(event: MemoryEvent, now: ZonedDateTime): Boolean {
+        val start = Instant.ofEpochMilli(event.startAt).atZone(ZoneId.of(event.zoneId))
+        return if (event.allDay) !start.toLocalDate().isBefore(now.withZoneSameInstant(start.zone).toLocalDate())
+            else !start.isBefore(now)
+    }
+
     /** 已过去的重复事件返回顺延后的事件（提醒已重算）；没过去或不重复返回 null。 */
     fun rollForward(event: MemoryEvent, settings: AppSettings, now: ZonedDateTime): MemoryEvent? {
         if (event.repeat == EventRepeat.NONE || event.status != EventStatus.UPCOMING) return null
         val zone = ZoneId.of(event.zoneId)
         val start = Instant.ofEpochMilli(event.startAt).atZone(zone)
         val local = now.withZoneSameInstant(zone)
-        val pending = if (event.allDay) !start.toLocalDate().isBefore(local.toLocalDate()) else !start.isBefore(local)
-        if (pending) return null
+        if (isPending(event, now)) return null
         val next = when (event.repeat) {
             EventRepeat.YEARLY -> {
                 val monthDay = event.repeatMonthDay?.let(MonthDay::parse) ?: MonthDay.from(start)

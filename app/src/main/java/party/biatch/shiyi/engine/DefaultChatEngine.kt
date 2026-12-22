@@ -16,7 +16,6 @@ import party.biatch.shiyi.domain.ChatRequest
 import party.biatch.shiyi.domain.EmbeddingProvider
 import party.biatch.shiyi.domain.EngineEvent
 import party.biatch.shiyi.domain.EngineStage
-import party.biatch.shiyi.domain.EventRepeat
 import party.biatch.shiyi.domain.EventStatus
 import party.biatch.shiyi.domain.Memory
 import party.biatch.shiyi.domain.MemoryCategory
@@ -74,9 +73,7 @@ class DefaultChatEngine(
         val recent = messages.recent(Prompts.RECENT_MESSAGES + 2).filter { it.id != userId && it.id != assistantId }
             .sortedWith(compareBy({ it.createdAt }, { it.id })).takeLast(Prompts.RECENT_MESSAGES)
         // 让模型知道候选记忆有没有日程：内容有日期却没日程时，用户再提起就能用 update 补上
-        val candidateEvents = candidates.associate { memory ->
-            memory.id to memories.eventsOf(memory.id).filter { it.status == EventStatus.UPCOMING }
-        }
+        val candidateEvents = candidates.associate { it.id to memories.eventsOf(it.id) }
         val analysis = AnalysisParser.parse(
             chat.complete(ChatRequest(
                 config.chatModel, Prompts.analysis(now, recent, candidates, userText, candidateEvents),
@@ -94,11 +91,12 @@ class DefaultChatEngine(
             val recalled = retrieve(query, 20, state)
             val recallNow = time.now()
             val scheduleRequested = scheduleQuestion.containsMatchIn(userText) || scheduleQuestion.containsMatchIn(query)
-            val from = recallNow.toInstant().toEpochMilli()
+            // 从今天零点查起：全天日程的 startAt 是零点，当天也要算进来
+            val from = recallNow.toLocalDate().atStartOfDay(recallNow.zone).toInstant().toEpochMilli()
             val to = recallNow.plusDays(60).toInstant().toEpochMilli()
             val upcoming = if (scheduleRequested) {
                 memories.eventsBetween(from, to).filter {
-                    it.status == EventStatus.UPCOMING && it.startAt >= from && it.startAt < to
+                    it.status == EventStatus.UPCOMING && it.startAt < to && EventSchedule.isPending(it, recallNow)
                 }.sortedWith(compareBy({ it.startAt }, { it.id }))
             } else emptyList()
             val scheduled = upcoming.mapNotNull { event ->
@@ -114,10 +112,9 @@ class DefaultChatEngine(
             } else {
                 // 带日程的记忆不一定归在「事件」：生日归「人际」，同样要把日期带给模型
                 val eventMemoryIds = selected.map { it.memory.id }.toSet()
-                // 现有契约没有按记忆 id 查询事件的方法，按全时间范围读取后过滤，保留过去事件的时间。
-                val recalledEvents = if (eventMemoryIds.isNotEmpty()) {
-                    memories.eventsBetween(Long.MIN_VALUE, Long.MAX_VALUE).filter { it.memoryId in eventMemoryIds }
-                } else emptyList()
+                // 保留过去事件的时间；用户删掉的日程不带，否则会被说成「已取消」
+                val recalledEvents = eventMemoryIds.flatMap { memories.eventsOf(it) }
+                    .filter { it.status != EventStatus.CANCELLED }
                 val eventsByMemory = (upcoming.filter { it.memoryId in scheduledIds } + recalledEvents)
                     .distinctBy { it.id }.sortedWith(compareBy({ it.startAt }, { it.id })).groupBy { it.memoryId }
                 val answerMemories = selected.map { it.memory } + scheduled
@@ -141,10 +138,10 @@ class DefaultChatEngine(
                     state.meta = state.meta.copy(error = state.meta.error ?: UNCITED_WARNING)
                 }
             }
+            // 删除没有「已记下」卡片，在回答后面说明
+            if (state.deleted.isNotEmpty()) content += "\n\n" + state.deleted.joinToString("\n")
         } else {
-            content = analysis.reply.ifBlank {
-                if (state.meta.remembered.isNotEmpty()) "已记下。" else "好的。"
-            }
+            content = writeReply(analysis, state)
         }
         messages.update(assistantId, content, state.meta)
         emit(EngineEvent.Done(assistantId))
@@ -160,6 +157,7 @@ class DefaultChatEngine(
     ) {
         val candidateIds = candidates.map { it.id }.toSet()
         val allowed = operations.filter { it.kind == OperationKind.ADD || it.targetId in candidateIds }
+        state.skipped = operations.size - allowed.size
         val writes = allowed.filter { it.kind != OperationKind.DELETE }
         val provider = if (writes.isNotEmpty()) embedding() else null
         val vectors = provider?.embedDocuments(writes.map { it.content }).orEmpty()
@@ -172,19 +170,15 @@ class DefaultChatEngine(
             // 同一轮多次命中同一旧 id 时，只执行仍有效的操作。
             if (operation.kind != OperationKind.ADD && memories.get(operation.targetId!!)?.active != true) continue
             if (operation.kind == OperationKind.DELETE) {
-                memories.deactivate(operation.targetId!!)
+                val content = memories.get(operation.targetId!!)?.content.orEmpty()
+                memories.deactivate(operation.targetId)
+                state.deleted += "已删除「$content」。"
                 continue
             }
-            val planned = operation.event?.let { EventPlanner.plan(it, userText, time.now(), config) }
-            // 更新时完全没提时间：旧记忆的日程沿用到新记忆上，否则旧记忆停用后日程和提醒都会消失。
-            // 给了时间却没能识别时不沿用：日期可能正是这次要改的，套用旧日期是错的，留给用户按提示确认。
-            // 复制而不是改挂，撤销时删掉新记忆（级联删副本）、恢复旧记忆，原日程原样回来。
-            val carried = if (operation.kind == OperationKind.UPDATE && operation.event == null) {
-                val nowMillis = time.now().toInstant().toEpochMilli()
-                memories.eventsOf(operation.targetId!!).filter {
-                    it.status == EventStatus.UPCOMING && (it.repeat != EventRepeat.NONE || it.startAt >= nowMillis)
-                }
-            } else emptyList()
+            val target = if (operation.kind == OperationKind.UPDATE) memories.get(operation.targetId!!) else null
+            val plan = SchedulePlanner.plan(
+                operation, target?.content, target?.let { memories.eventsOf(it.id) }.orEmpty(), userText, time.now(), config,
+            )
             val memoryId = if (operation.kind == OperationKind.UPDATE) {
                 memories.supersede(operation.targetId!!, operation.content, operation.category, userId, vector!!, provider!!.modelId)
             } else {
@@ -193,13 +187,14 @@ class DefaultChatEngine(
             var remembered = RememberedItem(
                 memoryId, operation.content, operation.category,
                 replacedMemoryId = operation.targetId.takeIf { operation.kind == OperationKind.UPDATE },
-                warning = planned?.warning,
+                warning = plan.warning,
             )
             state.meta = state.meta.copy(remembered = state.meta.remembered + remembered)
             // 保存已完成的变更，后续回答服务失败或在回答阶段取消时仍能从消息撤销。
             messages.update(state.assistantId!!, "", state.meta)
-            val newEvents = planned?.event?.let(::listOf) ?: carried
-            newEvents.forEachIndexed { index, event ->
+            // 复制而不是改挂，撤销时删掉新记忆（级联删副本）、恢复旧记忆，原日程原样回来
+            plan.removed.forEach { memories.addEvent(it.copy(id = 0, memoryId = memoryId)) }
+            plan.events.forEachIndexed { index, event ->
                 val savedEvent = event.copy(id = 0, memoryId = memoryId)
                 val eventId = memories.addEvent(savedEvent)
                 reminders.schedule(savedEvent.copy(id = eventId))
@@ -215,6 +210,31 @@ class DefaultChatEngine(
                 state.meta = state.meta.copy(remembered = state.meta.remembered.dropLast(1) + remembered)
                 messages.update(state.assistantId!!, "", state.meta)
             }
+            val verb = if (operation.kind == OperationKind.UPDATE) "已更新" else "已记下"
+            state.saved += when {
+                plan.events.isNotEmpty() -> "$verb，日程：${Prompts.eventTime(plan.events.first(), time.now())}。"
+                plan.warning != null -> "$verb，但日程里没有这件事，请看下面的提示。"
+                else -> "$verb。"
+            }
+        }
+    }
+
+    /**
+     * 写入类消息的回复按实际写入结果生成：模型的 reply 是写入之前编的，没写成时也会说「已改好」。
+     */
+    private fun writeReply(analysis: Analysis, state: RoundState): String {
+        val done = (state.saved + state.deleted).distinct()
+        if (done.isNotEmpty()) {
+            val skipped = if (state.skipped > 0) listOf("另有 ${state.skipped} 处没有找到对应的记忆，没有改动。") else emptyList()
+            return (done + skipped).joinToString("\n")
+        }
+        val reply = analysis.reply.trim()
+        return when {
+            analysis.operations.isNotEmpty() -> "没有找到要修改的记忆，这次没有改动。"
+            reply.isEmpty() -> if (analysis.intent == Intent.REMEMBER) NOTHING_CHANGED else "好的。"
+            claimsWrite.containsMatchIn(reply) -> NOTHING_CHANGED
+            // 模型在追问或说明原因，保留原话
+            else -> reply
         }
     }
 
@@ -259,6 +279,10 @@ class DefaultChatEngine(
     private class RoundState {
         var assistantId: Long? = null
         var meta = MessageMeta()
+        /** 实际写入的结果，用来生成回复。 */
+        val saved = mutableListOf<String>()
+        val deleted = mutableListOf<String>()
+        var skipped = 0
     }
 
     private fun providerReason(error: ProviderException): String = when (error.kind) {
@@ -273,6 +297,9 @@ class DefaultChatEngine(
 
     private companion object {
         const val NO_RECORD = "我没有关于这个的记录。要现在告诉我吗？"
+        const val NOTHING_CHANGED = "这次没有改动记忆和日程，可能之前已经记过了。"
+        /** 声称写入成功的说法；没有任何写入时不能照搬。 */
+        val claimsWrite = Regex("已经?(?:为你|帮你|给你)?(?:记[下录过住好]|更新|修?改|加入|加进|加到|添加|删除|补上|设置)|记下了|记住了|改好了|加好了")
         const val RETRIEVAL_ERROR = "检索服务不可用，结果可能不完整"
         const val UNCITED_WARNING = "这条回答没有标注出处，请核对"
         val scheduleQuestion = Regex("安排|日程|计划|哪天|什么时候|几号|下周|明天|这周|下个月|何时|今天|后天|本周|本月")

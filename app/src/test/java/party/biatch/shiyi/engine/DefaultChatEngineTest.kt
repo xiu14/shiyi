@@ -183,37 +183,113 @@ class DefaultChatEngineTest {
         val item = messages.assistant().meta.remembered.single()
         val event = memories.eventsOf(item.memoryId).single()
         assertEquals(ZonedDateTime.parse("2026-10-18T15:00:00+08:00[Asia/Shanghai]").toInstant().toEpochMilli(), event.startAt)
-        assertFalse(event.remindMuted)
+        // 单独设过的「不提醒」跟着走
+        assertTrue(event.remindMuted)
+        assertTrue(event.remindAt.isEmpty())
+        assertEquals("已更新，日程：10月18日 周日 15:00。", messages.assistant().content)
     }
 
     @Test fun updateWithUnrecognizedEventDoesNotReuseOldDate() = runTest {
-        // 姐姐生日从 29 号改成 28 号，新日期没认出来时不能把旧的 29 号套上
-        val old = memories.seed("用户姐姐的生日是11月29日。", MemoryCategory.RELATION)
+        // 表弟生日从 6 号改成 5 号，新日期没认出来时不能把旧的 6 号套上
+        val old = memories.seed("用户表弟的生日是12月6日。", MemoryCategory.RELATION)
         memories.addEvent(birthday(old.id))
-        chat.analysis = """{"intent":"remember","operations":[{"op":"update","target_id":${old.id},"content":"用户姐姐的生日是11月28日。","category":"RELATION","event":{"title":"姐姐生日","start":"不知道","repeat":"yearly"}}],"reply":"已更新。"}"""
-        engine().handle("把姐姐的生日改成11月28，不是29").toList()
+        chat.analysis = """{"intent":"remember","operations":[{"op":"update","target_id":${old.id},"content":"用户表弟的生日是12月5日。","category":"RELATION","event":{"title":"表弟生日","start":"不知道","repeat":"yearly"}}],"reply":"已更新。"}"""
+        engine().handle("把表弟的生日改成12月5，不是6号").toList()
         val item = messages.assistant().meta.remembered.single()
-        assertEquals("事件时间无法识别，请确认", item.warning)
+        assertEquals("事件时间无法识别（不知道），没有加入日程，请确认", item.warning)
         assertNull(item.eventId)
         assertTrue(memories.eventsOf(item.memoryId).isEmpty())
+        assertEquals("已更新，但日程里没有这件事，请看下面的提示。", messages.assistant().content)
     }
 
     @Test fun analysisShowsWhetherCandidatesHaveSchedule() = runTest {
-        val sister = memories.seed("用户姐姐的生日是11月28日。", MemoryCategory.RELATION)
+        val cousin = memories.seed("用户表弟的生日是12月5日。", MemoryCategory.RELATION)
         val mom = memories.seed("用户妈妈的生日是农历十一月初三。", MemoryCategory.RELATION)
         memories.addEvent(birthday(mom.id))
         // 记忆已在但没有日程：模型用 update 原样内容并带上 event，补上日程
-        chat.analysis = """{"intent":"remember","operations":[{"op":"update","target_id":${sister.id},"content":"用户姐姐的生日是11月28日。","category":"RELATION","event":{"title":"姐姐生日","start":"11-28","repeat":"yearly"}}],"reply":"已加入日程。"}"""
-        engine().handle("把姐姐生日加进日程").toList()
+        chat.analysis = """{"intent":"remember","operations":[{"op":"update","target_id":${cousin.id},"content":"用户表弟的生日是12月5日。","category":"RELATION","event":{"title":"表弟生日","start":"12-05","repeat":"yearly"}}],"reply":"已加入日程。"}"""
+        engine().handle("把表弟生日加进日程").toList()
         val prompt = chat.completeRequests.first().messages.last().content
-        assertTrue(prompt, prompt.contains("#${sister.id} 用户姐姐的生日是11月28日。（人际，记录于 1月1日，无日程）"))
+        assertTrue(prompt, prompt.contains("#${cousin.id} 用户表弟的生日是12月5日。（人际，记录于 1月1日，无日程）"))
         assertTrue(prompt, prompt.contains("#${mom.id} 用户妈妈的生日是农历十一月初三。（人际，记录于 1月1日，日程：农历冬月初三，每年，下一次 10月20日 周二 全天）"))
         val item = messages.assistant().meta.remembered.single()
         val event = memories.eventsOf(item.memoryId).single()
-        assertEquals(ZonedDateTime.parse("2026-11-28T00:00:00+08:00[Asia/Shanghai]").toInstant().toEpochMilli(), event.startAt)
+        assertEquals(ZonedDateTime.parse("2026-12-05T00:00:00+08:00[Asia/Shanghai]").toInstant().toEpochMilli(), event.startAt)
         assertEquals(EventRepeat.YEARLY, event.repeat)
         assertTrue(event.allDay)
         assertNull(item.warning)
+    }
+
+    @Test fun allDayEventIsStillTodaysScheduleUntilMidnight() = runTest {
+        val birthday = memories.seed("用户表弟的生日是10月10日。", MemoryCategory.RELATION)
+        val meeting = memories.seed("用户10月10日9点开会。", MemoryCategory.EVENT)
+        memories.vectorResults = emptyList()
+        val midnight = now.toLocalDate().atStartOfDay(now.zone)
+        memories.addEvent(birthday(birthday.id, midnight.toInstant().toEpochMilli()))
+        memories.addEvent(birthday(meeting.id, midnight.plusHours(9).toInstant().toEpochMilli(), EventRepeat.NONE).copy(allDay = false))
+        engine().handle("今天有什么安排？").toList()
+        val prompt = chat.streamRequests.single().messages.last().content
+        assertTrue(prompt, prompt.contains(birthday.content))
+        assertFalse(prompt, prompt.contains(meeting.content))
+    }
+
+    @Test fun removedScheduleIsNotRevivedByLaterUpdatesUnlessAsked() = runTest {
+        val old = memories.seed("用户表弟的生日是12月5日。", MemoryCategory.RELATION)
+        val event = """"event":{"title":"表弟生日","start":"2026-12-05","all_day":true,"repeat":"yearly"}"""
+        memories.deleteEvent(memories.addEvent(birthday(old.id).copy(lunarMonth = null, lunarDay = null,
+            repeat = EventRepeat.YEARLY, repeatMonthDay = "--12-05")))
+        fun update(target: Long, content: String) =
+            """{"intent":"remember","operations":[{"op":"update","target_id":$target,"content":"$content","category":"RELATION",$event}]}"""
+        chat.analysis = update(old.id, "用户表弟的生日是12月5日，喜欢乐高。")
+        val engine = engine()
+        engine.handle("表弟喜欢乐高").toList()
+        assertTrue(chat.completeRequests.last().messages.last().content.contains("日程已被用户删除"))
+        val first = messages.assistant().meta.remembered.single()
+        assertNull(first.eventId)
+        assertNull(first.warning)
+        assertEquals("已更新。", messages.assistant().content)
+        assertTrue(memories.activeUpcomingEvents().isEmpty())
+
+        // 标记跟着记忆走，再更新一次仍然记得；明确要求时才加回来
+        chat.analysis = update(first.memoryId, "用户表弟的生日是12月5日，喜欢乐高。")
+        engine.handle("把表弟生日加进日程").toList()
+        assertTrue(chat.completeRequests.last().messages.last().content.contains("日程已被用户删除"))
+        assertEquals("--12-05", memories.activeUpcomingEvents().single().repeatMonthDay)
+        assertEquals("已更新，日程：每年，下一次 12月5日 周六 全天。", messages.assistant().content)
+    }
+
+    @Test fun removedScheduleIsNotDescribedAsCancelledInAnswers() = runTest {
+        val memory = memories.seed("用户表弟的生日是12月5日。", MemoryCategory.RELATION)
+        memories.deleteEvent(memories.addEvent(birthday(memory.id)))
+        engine().handle("表弟多大了？").toList()
+        assertFalse(chat.streamRequests.single().messages.last().content.contains("已取消"))
+    }
+
+    @Test fun replyReflectsWhatWasActuallyWritten() = runTest {
+        val memory = memories.seed("用户表弟的生日是12月5日。", MemoryCategory.RELATION)
+        val unchanged = "这次没有改动记忆和日程，可能之前已经记过了。"
+        val engine = engine()
+        suspend fun reply(analysis: String): String {
+            chat.analysis = analysis
+            engine.handle("重新记一遍").toList()
+            return messages.assistant().content
+        }
+        assertEquals(unchanged, reply("""{"intent":"remember","operations":[],"reply":"已为你记下。"}"""))
+        assertEquals(unchanged, reply("""{"intent":"remember","operations":[],"reply":"已经记过了。"}"""))
+        assertEquals("你想记哪一天？", reply("""{"intent":"remember","operations":[],"reply":"你想记哪一天？"}"""))
+        assertEquals("没有找到要修改的记忆，这次没有改动。", reply("""{"intent":"remember","operations":[{"op":"delete","target_id":999}],"reply":"已删除。"}"""))
+        assertEquals("已删除「${memory.content}」。\n另有 1 处没有找到对应的记忆，没有改动。",
+            reply("""{"intent":"remember","operations":[{"op":"delete","target_id":999},{"op":"delete","target_id":${memory.id}}],"reply":"好。"}"""))
+    }
+
+    @Test fun undoneChangesAreMarkedInHistory() = runTest {
+        chat.analysis = """{"intent":"remember","operations":[{"op":"add","content":"用户喜欢茶。"}]}"""
+        val engine = engine()
+        engine.handle("我喜欢茶").toList()
+        engine.undo(messages.assistant().id)
+        engine.handle("再说一遍").toList()
+        val prompt = chat.completeRequests.last().messages.last().content
+        assertTrue(prompt, prompt.contains("助手（这次改动已被用户撤销，没有生效）：已记下。"))
     }
 
     @Test fun ignoresUnknownTargetsAndDeletesOnlyCandidateWithoutEmbeddingDocuments() = runTest {
@@ -306,7 +382,7 @@ class DefaultChatEngineTest {
         assertTrue(prompt.contains("未来 60 天的日程（按时间排序）：\n[1]${memory.content}"))
         assertFalse(prompt.contains("弱相关"))
         assertFalse(messages.assistant().meta.noRecord)
-        assertEquals(now.toInstant().toEpochMilli() to now.plusDays(60).toInstant().toEpochMilli(), memories.eventRanges.single())
+        assertEquals(now.toLocalDate().atStartOfDay(now.zone).toInstant().toEpochMilli() to now.plusDays(60).toInstant().toEpochMilli(), memories.eventRanges.single())
         assertEquals(memory.id, messages.assistant().meta.citations.single().memoryId)
     }
 
@@ -409,7 +485,7 @@ class DefaultChatEngineTest {
         assertTrue(request.messages.first().content.contains("回答涉及时间时以当前时间为准，说明是过去还是未来、还有几天"))
         assertTrue(request.messages.last().content.contains("[1]（相关）${memory.content}（事件，记录于 3月2日）"))
         assertTrue(request.messages.last().content.contains("（事件时间：10月3日 周六 15:00，已完成）"))
-        assertEquals(listOf(Long.MIN_VALUE to Long.MAX_VALUE), memories.eventRanges)
+        assertTrue(memories.eventRanges.isEmpty())
         assertEquals(memory.id, messages.assistant().meta.citations.single().memoryId)
     }
 

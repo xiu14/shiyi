@@ -2,6 +2,7 @@ package party.biatch.shiyi.engine
 
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.booleanOrNull
@@ -76,22 +77,7 @@ internal object AnalysisParser {
             }
             val content = operation.string("content")?.trim().orEmpty()
             if (kind != OperationKind.DELETE && content.isBlank()) return@mapNotNull null
-            val event = (operation["event"] as? JsonObject)?.let {
-                EventInput(
-                    title = it.string("title")?.takeIf(String::isNotBlank) ?: content,
-                    location = it.string("location")?.takeIf(String::isNotBlank),
-                    start = it.string("start").orEmpty(),
-                    allDay = (it["all_day"] as? JsonPrimitive)?.booleanOrNull ?: false,
-                    weekday = it.string("weekday"),
-                    repeat = it.string("repeat")?.lowercase(),
-                    lunar = it.string("calendar")?.lowercase() == "lunar",
-                    lunarYear = (it["lunar_year"] as? JsonPrimitive)?.intOrNull,
-                    lunarMonth = (it["lunar_month"] as? JsonPrimitive)?.intOrNull,
-                    lunarDay = (it["lunar_day"] as? JsonPrimitive)?.intOrNull,
-                    lunarLeap = (it["lunar_leap"] as? JsonPrimitive)?.booleanOrNull ?: false,
-                    time = it.string("time")?.takeIf(String::isNotBlank),
-                )
-            }
+            val event = parseEvent(operation["event"], content)
             MemoryOperation(
                 kind, (operation["target_id"] as? JsonPrimitive)?.longOrNull,
                 content, MemoryCategory.fromKey(operation.string("category")), event,
@@ -100,6 +86,30 @@ internal object AnalysisParser {
         return Analysis(
             intent, root.string("search_query")?.takeIf(String::isNotBlank) ?: userText,
             operations, root.string("reply").orEmpty(),
+        )
+    }
+
+    /** 没写、null 或空串算没提时间；写成字符串或数组等不合规的形式仍算给了时间，不能当成没提。 */
+    private fun parseEvent(value: JsonElement?, content: String): EventInput? {
+        val fields = value as? JsonObject ?: (value as? JsonArray)?.firstOrNull() as? JsonObject
+        if (fields == null) {
+            val text = (value as? JsonPrimitive)?.takeIf { it.isString }?.content?.trim().orEmpty()
+            if (text.isEmpty() || text.lowercase() in setOf("none", "null", "无")) return null
+            return EventInput(content, null, text, allDay = false, weekday = null)
+        }
+        return EventInput(
+            title = fields.string("title")?.takeIf(String::isNotBlank) ?: content,
+            location = fields.string("location")?.takeIf(String::isNotBlank),
+            start = fields.string("start").orEmpty(),
+            allDay = (fields["all_day"] as? JsonPrimitive)?.booleanOrNull ?: false,
+            weekday = fields.string("weekday"),
+            repeat = fields.string("repeat")?.lowercase(),
+            lunar = fields.string("calendar")?.lowercase() == "lunar",
+            lunarYear = (fields["lunar_year"] as? JsonPrimitive)?.intOrNull,
+            lunarMonth = (fields["lunar_month"] as? JsonPrimitive)?.intOrNull,
+            lunarDay = (fields["lunar_day"] as? JsonPrimitive)?.intOrNull,
+            lunarLeap = (fields["lunar_leap"] as? JsonPrimitive)?.booleanOrNull ?: false,
+            time = fields.string("time")?.takeIf(String::isNotBlank),
         )
     }
 

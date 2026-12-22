@@ -56,4 +56,12 @@ class AnalysisParserTest {
         val solar = AnalysisParser.parse("""{"intent":"remember","operations":[{"op":"add","content":"x","category":"EVENT","event":{"title":"体检","start":"2026-10-12T09:00"}}]}""", "").operations.single().event!!
         assertFalse(solar.lunar)
     }
+
+    @Test fun malformedEventStillCountsAsGivenTime() {
+        fun event(json: String) = AnalysisParser.parse(
+            """{"intent":"remember","operations":[{"op":"add","content":"用户体检。","event":$json}]}""", "").operations.single().event
+        assertEquals("2026-12-05", event("\"2026-12-05\"")?.start)
+        assertEquals("2026-12-05", event("""[{"title":"体检","start":"2026-12-05"}]""")?.start)
+        for (json in listOf("null", "\"\"", "\"none\"", "[]", "false")) assertNull(json, event(json))
+    }
 }

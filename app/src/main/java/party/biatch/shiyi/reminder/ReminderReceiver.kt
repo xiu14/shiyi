@@ -20,6 +20,7 @@ import party.biatch.shiyi.MainActivity
 import party.biatch.shiyi.R
 import party.biatch.shiyi.ShiyiApp
 import party.biatch.shiyi.domain.EventRepeat
+import party.biatch.shiyi.domain.EventStatus
 import party.biatch.shiyi.domain.MemoryEvent
 import party.biatch.shiyi.engine.EventPlanner
 import party.biatch.shiyi.engine.Lunar
@@ -43,7 +44,7 @@ class ReminderReceiver : BroadcastReceiver() {
                 if (intent.data?.host == "reminder" && segments.size == 2) {
                     val event = container.memories.getEvent(segments[0].toLong())
                     val memory = event?.let { container.memories.get(it.memoryId) }
-                    if (event != null && memory?.active == true) Reminders.notify(context, event, container.time.now())
+                    if (event != null && event.status == EventStatus.UPCOMING && !event.remindMuted && memory?.active == true) Reminders.notify(context, event, container.time.now())
                 }
                 container.reminderSync.sync()
             } finally {

@@ -2,6 +2,7 @@ package party.biatch.shiyi.data
 
 import androidx.room.Room
 import org.robolectric.RuntimeEnvironment
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -14,6 +15,7 @@ import party.biatch.shiyi.data.db.AppDatabase
 import party.biatch.shiyi.data.db.EventEntity
 import party.biatch.shiyi.data.db.MemoryEntity
 import party.biatch.shiyi.domain.EventRepeat
+import party.biatch.shiyi.domain.EventStatus
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34])
@@ -78,5 +80,17 @@ class CarryOverEventsTest {
         assertTrue(fromB != store.eventsOf(c).single().id)
         assertEquals(1, store.eventsOf(e).size)
         assertTrue(store.eventsOf(g).isEmpty())
+    }
+
+    @Test fun allDayEventStaysVisibleTodayAndDeletedEventIsOnlyMarked() = runTest {
+        val a = memory()
+        val today = event(a, startAt = now - 3_600_000)
+        val yesterday = event(a, startAt = now - 86_400_000)
+        val timed = db.eventDao().insert(db.eventDao().get(today)!!.copy(id = 0, allDay = false))
+        assertEquals(listOf(today), store.observeUpcomingEvents(now).first().map { it.id })
+        store.deleteEvent(today)
+        assertTrue(store.observeUpcomingEvents(now).first().isEmpty())
+        assertEquals(EventStatus.CANCELLED, store.getEvent(today)!!.status)
+        assertEquals(listOf(yesterday, timed), store.activeUpcomingEvents().map { it.id }.sorted())
     }
 }

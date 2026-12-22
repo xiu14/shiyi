@@ -119,7 +119,7 @@ internal class InMemoryMemoryStore : MemoryStore {
     }
     override suspend fun missingVectors(modelId: String, limit: Int) = rows.values.filter { vectors[it.id]?.first != modelId }.take(limit)
     override suspend fun putVector(memoryId: Long, vector: FloatArray, modelId: String) { vectors[memoryId] = modelId to vector }
-    override fun observeUpcomingEvents(fromMillis: Long) = flowOf(events.values.filter { it.startAt >= fromMillis })
+    override fun observeUpcomingEvents(fromMillis: Long) = flowOf(events.values.filter { it.startAt >= fromMillis || it.allDay && it.startAt > fromMillis - 86_400_000 })
     override suspend fun addEvent(event: MemoryEvent): Long {
         val id = nextEventId++
         events[id] = event.copy(id = id)
@@ -129,7 +129,7 @@ internal class InMemoryMemoryStore : MemoryStore {
         eventRanges += fromMillis to toMillis
         return events.values.filter { it.startAt >= fromMillis && it.startAt < toMillis }
     }
-    override suspend fun deleteEvent(id: Long) { events.remove(id) }
+    override suspend fun deleteEvent(id: Long) { events[id]?.let { events[id] = it.copy(status = EventStatus.CANCELLED) } }
     override suspend fun getEvent(id: Long) = events[id]
     override suspend fun eventsOf(memoryId: Long) = events.values.filter { it.memoryId == memoryId }
     override suspend fun updateEvent(event: MemoryEvent) { events[event.id] = event }
