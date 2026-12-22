@@ -77,14 +77,14 @@ class UiFormatTest {
 
     @Test fun nextYearDatesShowYear() {
         val now = java.time.ZonedDateTime.parse("2026-10-11T04:13:00+08:00[Asia/Shanghai]")
-        val next = java.time.ZonedDateTime.parse("2027-08-19T00:00:00+08:00[Asia/Shanghai]").toInstant().toEpochMilli()
-        val item = RememberedItem(1, "用户朋友杜梦姣的生日是农历七月十八。", MemoryCategory.RELATION, eventStartAt = next,
-            eventLunar = "农历七月十八", eventRepeat = EventRepeat.LUNAR_YEARLY, eventAllDay = true)
-        assertEquals("每年 · 农历七月十八（2027年8月19日 周四）", eventWhen(item, now))
-        val thisYear = item.copy(eventStartAt = java.time.ZonedDateTime.parse("2026-11-21T00:00:00+08:00[Asia/Shanghai]").toInstant().toEpochMilli(), eventLunar = "农历十月十三")
-        assertEquals("每年 · 农历十月十三（11月21日 周六）", eventWhen(thisYear, now))
-        val remind = java.time.ZonedDateTime.parse("2027-08-18T20:00:00+08:00[Asia/Shanghai]").toInstant().toEpochMilli()
-        assertEquals("2027年8月18日 20:00", reminderText(remind, now.zone, null, 2026))
-        assertEquals("8月18日 20:00", reminderText(remind, now.zone, null, 2027))
+        val next = java.time.ZonedDateTime.parse("2027-09-18T00:00:00+08:00[Asia/Shanghai]").toInstant().toEpochMilli()
+        val item = RememberedItem(1, "用户朋友周晚晴的生日是农历八月十八。", MemoryCategory.RELATION, eventStartAt = next,
+            eventLunar = "农历八月十八", eventRepeat = EventRepeat.LUNAR_YEARLY, eventAllDay = true)
+        assertEquals("每年 · 农历八月十八（2027年9月18日 周六）", eventWhen(item, now))
+        val thisYear = item.copy(eventStartAt = java.time.ZonedDateTime.parse("2026-11-24T00:00:00+08:00[Asia/Shanghai]").toInstant().toEpochMilli(), eventLunar = "农历十月十六")
+        assertEquals("每年 · 农历十月十六（11月24日 周二）", eventWhen(thisYear, now))
+        val remind = java.time.ZonedDateTime.parse("2027-09-17T20:00:00+08:00[Asia/Shanghai]").toInstant().toEpochMilli()
+        assertEquals("2027年9月17日 20:00", reminderText(remind, now.zone, null, 2026))
+        assertEquals("9月17日 20:00", reminderText(remind, now.zone, null, 2027))
     }
 }
