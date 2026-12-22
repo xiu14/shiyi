@@ -167,8 +167,7 @@ object ReminderPlan {
         if (event.remindMuted) return emptyList()
         val start = Instant.ofEpochMilli(event.startAt).atZone(ZoneId.of(event.zoneId))
         return buildList {
-            // 单独给这个日程设过时刻的，不受总开关影响
-            if (settings.remindDayBefore || event.remindDayBeforeAt != null) {
+            if (settings.remindDayBefore) {
                 val at = (event.remindDayBeforeAt ?: settings.remindDayBeforeAt).let(EventPlanner::parseClock)
                     ?: LocalTime.of(20, 0)
                 // 使用日历的前一天，避免跨夏令时切换时把一天固定当作 24 小时。

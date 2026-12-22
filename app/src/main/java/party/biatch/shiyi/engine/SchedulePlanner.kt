@@ -31,6 +31,7 @@ internal object SchedulePlanner {
     const val CANCELLED = "安排已取消，原来的日程没有保留"
     const val REMIND_UNSUPPORTED = "目前只能设前一天提醒，这次的提醒要求没有设成"
     const val REMIND_WITHOUT_EVENT = "这件事不在日程里，提醒没有设成"
+    const val REMIND_OFF = "设置里关掉了前一天提醒，打开后这条才会提醒"
     const val REMIND_PASSED = "前一天的提醒时刻已经过了，这一次不会提醒"
 
     private val cancelWords = Regex("取消|作废|不去了|不办了|不参加了")
@@ -87,14 +88,13 @@ internal object SchedulePlanner {
             val changed = when (request) {
                 RemindRequest.None -> event.copy(remindMuted = true)
                 is RemindRequest.DayBeforeAt -> event.copy(remindMuted = false, remindDayBeforeAt = request.time)
-                // 设置里关掉了前一天提醒时，用户点名要的这一条仍然提醒
-                else -> event.copy(remindMuted = false,
-                    remindDayBeforeAt = event.remindDayBeforeAt ?: settings.remindDayBeforeAt.takeUnless { settings.remindDayBefore })
+                else -> event.copy(remindMuted = false)
             }
             changed.copy(remindAt = ReminderPlan.times(changed, settings, now))
         }
-        val passed = request != RemindRequest.None && events.none { event -> event.remindAt.any { it < dayStart(event) } }
-        return (if (passed) warn(REMIND_PASSED) else plan).copy(events = events, remindSet = true)
+        val silent = request != RemindRequest.None && events.none { event -> event.remindAt.any { it < dayStart(event) } }
+        val result = if (!silent) plan else warn(if (settings.remindDayBefore) REMIND_PASSED else REMIND_OFF)
+        return result.copy(events = events, remindSet = true)
     }
 
     private fun dayStart(event: MemoryEvent) = date(event).atStartOfDay(ZoneId.of(event.zoneId)).toInstant().toEpochMilli()

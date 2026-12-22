@@ -121,11 +121,12 @@ class SchedulePlannerTest {
         val none = request(ScheduleAction.KEEP, RemindRequest.None).events.single()
         assertTrue(none.remindMuted)
         assertTrue(none.remindAt.isEmpty())
-        // 静音过的、或设置里关了前一天提醒的，点名要就恢复
+        // 静音过的，点名要就恢复；设置里的总开关关着时不提醒，但要说明
         val muted = request(ScheduleAction.KEEP, RemindRequest.DayBefore, previous = listOf(yearly.copy(remindMuted = true)))
         assertEquals(listOf(epoch("2026-12-05T20:00:00+08:00")), muted.events.single().remindAt)
         val off = request(ScheduleAction.KEEP, RemindRequest.DayBefore, settings = AppSettings(remindDayBefore = false))
-        assertEquals(listOf(epoch("2026-12-05T20:00:00+08:00")), off.events.single().remindAt)
+        assertTrue(off.events.single().remindAt.isEmpty())
+        assertEquals(SchedulePlanner.REMIND_OFF, off.warning)
     }
 
     @Test fun unmetRemindRequestsAreReported() {
